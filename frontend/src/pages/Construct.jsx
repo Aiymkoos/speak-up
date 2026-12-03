@@ -1,0 +1,216 @@
+import { useEffect, useState } from 'react'
+import Screen from '../components/Screen.jsx'
+import ChunkBuilder from '../components/ChunkBuilder.jsx'
+import WordOrderMap from '../components/WordOrderMap.jsx'
+import SpeakPanel from '../components/SpeakPanel.jsx'
+import { CheckIcon } from '../components/icons.jsx'
+import Confetti from '../components/Confetti.jsx'
+import { api } from '../api.js'
+import { errorText, t } from '../strings.js'
+
+// Перемешать блоки так, чтобы правильные не оказались сразу в правильном порядке.
+function shuffleChunks(phrase) {
+  const items = [...phrase.chunks, ...phrase.distractors].map(({ id, text }) => ({ id, text }))
+  const correct = phrase.chunks.map((c) => c.id).join()
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const copy = [...items]
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[copy[i], copy[j]] = [copy[j], copy[i]]
+    }
+    if (copy.filter((x) => x.id.startsWith('c')).map((x) => x.id).join() !== correct) return copy
+  }
+  return items.reverse()
+}
+
+export default function Construct({ student, onSessionLost }) {
+  const [text, setText] = useState('')
+  const [examples, setExamples] = useState([])
+  const [suggestions, setSuggestions] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  const [phrase, setPhrase] = useState(null)
+  const [items, setItems] = useState([])
+  const [attemptId, setAttemptId] = useState(null)
+  const [hint, setHint] = useState(null)
+  const [checking, setChecking] = useState(false)
+  const [solved, setSolved] = useState(null) // { ids, sentence }
+
+  useEffect(() => {
+    api(`/api/construct/examples?level=${student.level}`)
+      .then((data) => setExamples(data.examples))
+      .catch(() => setExamples([]))
+  }, [student.level])
+
+  const start = async (value) => {
+    const nativeText = (value ?? text).trim()
+    if (!nativeText) return
+    setText(nativeText)
+    setLoading(true)
+    setError('')
+    setSuggestions(null)
+    try {
+      const data = await api('/api/construct', { method: 'POST', body: { native_text: nativeText, level: student.level } })
+      if (data.found) {
+        setPhrase(data.phrase)
+        setItems(shuffleChunks(data.phrase))
+        setAttemptId(null)
+        setHint(null)
+        setSolved(null)
+      } else {
+        setSuggestions({ list: data.suggestions, notice: data.notice })
+      }
+    } catch (err) {
+      setError(errorText(err.code))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const check = async (ids) => {
+    setChecking(true)
+    setError('')
+    try {
+      const data = await api('/api/construct/check', {
+        method: 'POST',
+        body: { student_id: student.student_id, attempt_id: attemptId, phrase, assembled: ids },
+      })
+      setAttemptId(data.attempt_id)
+      if (data.ok) {
+        setHint(null)
+        setSolved({ ids, sentence: data.sentence })
+      } else {
+        setHint(data.hint)
+      }
+    } catch (err) {
+      if (err.code === 'student_not_found') onSessionLost()
+      else setError(errorText(err.code))
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  const restart = () => {
+    setPhrase(null)
+    setSolved(null)
+    setHint(null)
+    setText('')
+  }
+
+  // --- шаг 1: ввод мысли ---
+  if (!phrase) {
+    return (
+      <Screen title={t('modes.construct.title')}>
+        <form
+          className="card"
+          onSubmit={(e) => {
+            e.preventDefault()
+            start()
+          }}
+        >
+          <label className="field">
+            <span className="field__label field__label--big">{t('construct.prompt')}</span>
+            <textarea
+              className="input textarea"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  start()
+                }
+              }}
+              placeholder={t('construct.placeholder')}
+              rows={3}
+              maxLength={200}
+            />
+          </label>
+          <button type="submit" className="button button--primary button--block" disabled={loading || !text.trim()}>
+            {loading ? t('construct.searching') : t('construct.submit')}
+          </button>
+        </form>
+
+        {error && <div className="notice notice--error">{error}</div>}
+
+        {suggestions && (
+          <div className="notice notice--info">
+            <p>{suggestions.notice ? errorText(suggestions.notice) : t('construct.notFound')}</p>
+            <div className="example-list">
+              {suggestions.list.map((example) => (
+                <button key={example} type="button" className="example" onClick={() => start(example)}>
+                  {example}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {!suggestions && examples.length > 0 && (
+          <section>
+            <h2 className="section-title section-title--small">{t('construct.examples')}</h2>
+            <div className="example-list">
+              {examples.map((example) => (
+                <button key={example} type="button" className="example" onClick={() => start(example)} disabled={loading}>
+                  {example}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+      </Screen>
+    )
+  }
+
+  // --- шаг 2: сборка, шаг 3: произнести ---
+  return (
+    <Screen title={t('modes.construct.title')}>
+      <div className="thought">
+        <span className="thought__label">{t('construct.yourThought')}</span>
+        <span className="thought__text">{phrase.native_text}</span>
+      </div>
+
+      {!solved && <p className="task">{t('construct.buildTask')}</p>}
+
+      <ChunkBuilder
+        key={phrase.target + phrase.native_text}
+        items={items}
+        end={phrase.end}
+        onCheck={check}
+        busy={checking}
+        highlight={hint?.highlight || []}
+        onChange={() => setHint(null)}
+        locked={Boolean(solved)}
+      />
+
+      {hint && (
+        <div className="hint" role="alert">
+          {hint.category && <span className="hint__category">{t(`errors.${hint.category}`)}</span>}
+          <p className="hint__text">{hint.explanation_native}</p>
+        </div>
+      )}
+      {error && <div className="notice notice--error">{error}</div>}
+
+      {solved && (
+        <>
+          <div className="success" role="status">
+            <Confetti />
+            <span className="checkmark">
+              <CheckIcon />
+            </span>
+            <span>{t('construct.solved')}</span>
+          </div>
+
+          <WordOrderMap phrase={phrase} englishOrder={solved.ids} />
+
+          <h2 className="section-title">{t('construct.nowSay')}</h2>
+          <SpeakPanel target={solved.sentence} attemptId={attemptId} />
+
+          <button type="button" className="button button--primary button--block new-phrase" onClick={restart}>
+            {t('construct.newPhrase')}
+          </button>
+        </>
+      )}
+    </Screen>
+  )
+}

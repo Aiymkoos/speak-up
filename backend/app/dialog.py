@@ -1,0 +1,162 @@
+"""Логика ролевого диалога: оценка реплики, лестница подсказок, разбор.
+
+Диалог идёт по сценарию. LLM (если доступен) только оценивает реплику ученика и пишет
+короткую реакцию персонажа; следующий вопрос берётся из сценария. Без LLM работают
+правила: ключевые слова шага и поиск типичных ошибок (grammar.py).
+"""
+
+import random
+import re
+from collections import Counter
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+
+from pydantic import BaseModel, Field
+
+from . import grammar
+from .config import settings
+from .llm import LLMError, generate_json
+from .schemas import ERROR_CATEGORIES, DialogHintOut, ErrorItem, HintChunk, HintTrap, HistoryItem
+
+FITS_SIMILARITY = 0.5
+MAX_TOP_ERRORS = 3
+
+
+def personalize(text: str, name: str) -> str:
+    return text.replace("{name}", name)
+
+
+def step_count(scenario: dict) -> int:
+    return len(scenario["steps"])
+
+
+def _norm(text: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9'?\s]", " ", text.lower().replace("’", "'")).split())
+
+
+def fits_by_rules(step: dict, text: str, name: str) -> bool:
+    low = f" {_norm(text)} "
+    for keyword in step["keywords"]:
+        if keyword == "?":
+            if "?" in text:
+                return True
+            continue
+        if re.search(rf"(?<![a-z']){re.escape(keyword)}(?![a-z'])", low):
+            return True
+    for sample in step["samples"]:
+        if SequenceMatcher(None, _norm(personalize(sample, name)), _norm(text)).ratio() >= FITS_SIMILARITY:
+            return True
+    return False
+
+
+@dataclass
+class TurnResult:
+    fits: bool
+    reaction: str
+    errors: list[ErrorItem]
+
+
+class _LLMTurn(BaseModel):
+    fits_step: bool
+    reaction: str = Field(min_length=1, max_length=200)
+    errors: list[ErrorItem] = Field(default_factory=list, max_length=3)
+
+
+TURN_SYSTEM = """You are {character}, {ai_role}. You are in a role-play with a school student from Kazakhstan who is learning English (CEFR level {level}). Stay in role, be warm, use simple words.
+
+Scene: {title}. The student's current task (in Russian): {goal}. You just said: "{ai_line}". Good example answers: {samples}.
+
+Analyze the student's last message and return JSON:
+- fits_step: true if the message does the task, even with grammar mistakes or in a different way. false if it is off-topic, empty or not in English.
+- reaction: your reply in role, in English, at most 12 words, level {level}. If fits_step is true, react briefly to what the student said and do NOT ask the next question (it is added automatically). If false, kindly ask again in a simpler way.
+- errors: up to 2 real grammar or word-choice mistakes. Ignore capital letters, punctuation, contractions and a missing final period: the text may come from speech recognition. Focus on typical mistakes of Kazakh and Russian speakers. For each: category (one of: {categories}), student_text (the student's sentence), corrected (the same sentence with minimal corrections), natural (how a native speaker would say it in this situation), explanation_native (one short sentence in Russian for a 14-year-old). No mistakes -> empty list."""
+
+
+def _by_rules(step: dict, text: str, name: str) -> TurnResult:
+    corrected, found = grammar.analyze(text)
+    # «Как сказал бы носитель» — образец шага, если он про то же самое; иначе исправленная фраза ученика.
+    natural = max(
+        (personalize(s, name) for s in step["samples"]),
+        key=lambda s: SequenceMatcher(None, _norm(s), _norm(corrected)).ratio(),
+    )
+    if SequenceMatcher(None, _norm(natural), _norm(corrected)).ratio() < 0.45:
+        natural = corrected
+    errors = [
+        ErrorItem(
+            category=f.category,
+            student_text=text.strip(),
+            corrected=corrected,
+            natural=natural,
+            explanation_native=f.explanation,
+        )
+        for f in found
+    ]
+    fits = fits_by_rules(step, text, name)
+    reaction = random.choice(step["reactions"]) if fits else step["reprompt"]
+    return TurnResult(fits, personalize(reaction, name), errors)
+
+
+def evaluate_turn(
+    scenario: dict, step_index: int, text: str, level: str, history: list[HistoryItem], name: str
+) -> TurnResult:
+    step = scenario["steps"][step_index]
+    if settings.llm_mock:
+        return _by_rules(step, text, name)
+
+    system = TURN_SYSTEM.format(
+        character=scenario["character"],
+        ai_role=scenario["ai_role_en"],
+        level=level,
+        title=scenario["title"],
+        goal=step["goal"],
+        ai_line=personalize(step["ai"], name),
+        samples=" | ".join(personalize(s, name) for s in step["samples"]),
+        categories=", ".join(ERROR_CATEGORIES),
+    )
+    recent = "\n".join(
+        f"{scenario['character'] if h.role == 'ai' else 'Student'}: {h.text}" for h in history[-6:]
+    )
+    prompt = f"Conversation so far:\n{recent}\n\nStudent's last message: {text}"
+    try:
+        result = generate_json(_LLMTurn, system=system, prompt=prompt, mock=lambda: {}, temperature=0.5)
+    except LLMError:
+        # Лимит бесплатного тарифа или сбой: диалог продолжается на правилах.
+        return _by_rules(step, text, name)
+
+    natural = personalize(step["samples"][0], name)
+    errors = [e if e.natural else e.model_copy(update={"natural": natural}) for e in result.errors[:2]]
+    return TurnResult(result.fits_step, result.reaction.strip(), errors)
+
+
+def build_hint(scenario: dict, step_index: int, hint_level: int, name: str) -> DialogHintOut:
+    step = scenario["steps"][step_index]
+    full = personalize(step["full"], name)
+    end = full[-1] if full[-1] in ".?!" else "."
+    if hint_level == 1:
+        return DialogHintOut(hint_level=1, kind="start", text=personalize(step["start"], name))
+    if hint_level == 2:
+        return DialogHintOut(hint_level=2, kind="template", text=personalize(step["template"], name))
+    if hint_level == 3:
+        chunks = [HintChunk(id=f"c{i}", text=personalize(t, name)) for i, t in enumerate(step["chunks"])]
+        trap_text, category, _, explanation = step["trap"]
+        traps = [HintTrap(id="d0", category=category, explanation_native=explanation)]
+        return DialogHintOut(
+            hint_level=3,
+            kind="chunks",
+            chunks=[*chunks, HintChunk(id="d0", text=trap_text)],
+            answer=[c.id for c in chunks],
+            traps=traps,
+            end=end,
+            full=full,
+        )
+    return DialogHintOut(hint_level=4, kind="full", text=full, full=full)
+
+
+def pick_top_errors(errors: list[ErrorItem]) -> list[ErrorItem]:
+    """Не больше трёх главных ошибок: по одной на категорию, сначала самые частые."""
+    counts = Counter(e.category for e in errors)
+    first: dict[str, ErrorItem] = {}
+    for e in errors:
+        first.setdefault(e.category, e)
+    ordered = sorted(first.values(), key=lambda e: -counts[e.category])
+    return ordered[:MAX_TOP_ERRORS]
