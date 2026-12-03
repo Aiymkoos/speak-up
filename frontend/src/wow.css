@@ -1,0 +1,59 @@
+/* Friendly motion and achievement details, kept light and readable. */
+.speak-pal { position: relative; flex: none; width: 132px; animation: pal-float 3.8s ease-in-out infinite; }
+.speak-pal svg { width: 100%; height: auto; display: block; overflow: visible; }
+.speak-pal__spark { position: absolute; z-index: 1; color: #007a70; animation: pal-spark 2.8s ease-in-out infinite; }
+.speak-pal__spark--one { left: 0; top: 12%; font-size: 23px; }
+.speak-pal__spark--two { right: -3%; top: 25%; color: #e9603e; font-size: 19px; animation-delay: .8s; }
+.welcome-pal { float: right; width: clamp(92px, 11vw, 145px); margin: -8px 0 6px 12px; }
+.hero-pal { float: right; width: clamp(100px, 11vw, 145px); margin: -18px -3px 0 10px; }
+.hero-card { position: relative; overflow: hidden; }
+.hero-card::before { content: ''; pointer-events: none; position: absolute; width: 280px; height: 280px; right: -90px; top: -155px; border: 34px solid rgb(255 255 255 / .35); border-radius: 50%; }
+.hero-card > * { position: relative; }
+.journey { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(220px, .9fr); gap: 16px 28px; align-items: center; padding: 23px 26px; margin: 0 0 30px; border: 2px solid #c8e6dc; border-radius: 24px; background: linear-gradient(110deg, #fffdf4, #edfaf5); box-shadow: 0 5px 0 #d8ece5; }
+.journey__intro { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.journey__icon { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 17px; background: #ffcf62; color: #754200; font-size: 28px; transform: rotate(-8deg); }
+.journey__eyebrow { display: block; color: #007268; letter-spacing: .11em; font-size: 11px; font-weight: 900; }
+.journey h2 { font-size: 19px; line-height: 1.2; margin: 4px 0; }
+.journey p { font-size: 13px; color: var(--muted); }
+.journey__stats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; text-align: center; }
+.journey__stats div { display: grid; gap: 2px; padding: 9px 4px; border-radius: 14px; background: #fff; border: 1px solid #e1eee8; }
+.journey__stats strong { font-size: 23px; color: #006e65; line-height: 1.1; }
+.journey__stats span { font-size: 12px; color: var(--muted); }
+.journey__progress { grid-column: 1 / -1; font-size: 13px; font-weight: 700; color: #48655d; }
+.journey__track { height: 10px; margin-top: 7px; border-radius: 20px; background: #d7eee5; overflow: hidden; }
+.journey__track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #007d70, #65c598); transition: width .6s ease; }
+.achievement { display: flex; align-items: center; gap: 14px; padding: 12px 16px; margin: 0 0 20px; border: 2px solid #b9e6d1; border-radius: 20px; background: #e9faf1; animation: achievement-in .45s ease both; }
+.achievement .speak-pal { width: 68px; }
+.achievement strong { font-size: 18px; }
+.achievement p { color: #346454; font-size: 14px; }
+.achievement > span { margin-left: auto; font-size: 28px; color: #ae7300; }
+.achievement .speak-pal--celebrate { animation: pal-celebrate .8s ease-in-out 2; }
+.mode, .scenario, .button { will-change: transform; }
+.mode__preview .mini-chip { animation: chip-float 3s ease-in-out infinite; }
+.mode__preview .mini-chip:nth-child(2) { animation-delay: .2s; }
+.mode__preview .mini-chip:nth-child(3) { animation-delay: .4s; }
+.mode__preview .mini-chip:nth-child(4) { animation-delay: .6s; }
+.scenario__emoji { transition: transform .2s ease; }
+.scenario:hover .scenario__emoji { transform: rotate(-8deg) scale(1.08); }
+@keyframes pal-float { 50% { transform: translateY(-7px) rotate(2deg); } }
+@keyframes pal-spark { 50% { transform: scale(.7) rotate(20deg); opacity: .55; } }
+@keyframes pal-celebrate { 25% { transform: translateY(-9px) rotate(-8deg); } 75% { transform: translateY(-6px) rotate(8deg); } }
+@keyframes chip-float { 50% { transform: translateY(-4px); } }
+@keyframes achievement-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+@media (max-width: 700px) {
+  .journey { grid-template-columns: 1fr; gap: 14px; padding: 18px; }
+  .journey__progress { grid-column: auto; }
+}
+@media (max-width: 520px) {
+  .welcome-pal { width: 75px; margin: 0 0 4px 8px; }
+  .hero-pal { width: 78px; margin: -7px -3px 0 8px; }
+  .speak-pal__spark--one { font-size: 15px; }
+  .speak-pal__spark--two { font-size: 13px; }
+  .achievement .speak-pal { width: 54px; }
+  .journey__icon { width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .speak-pal, .speak-pal__spark, .achievement, .mode__preview .mini-chip { animation: none !important; }
+  .journey__track span, .scenario__emoji { transition: none !important; }
+}
+@media print { .speak-pal, .journey { display: none !important; } }

@@ -3,6 +3,8 @@ import Screen from '../components/Screen.jsx'
 import HintLadder from '../components/HintLadder.jsx'
 import DialogReview from '../components/DialogReview.jsx'
 import Confetti from '../components/Confetti.jsx'
+import SpeakPal from '../components/SpeakPal.jsx'
+import { recordProgress } from '../progress.js'
 import { MicIcon, SpeakerIcon } from '../components/icons.jsx'
 import { api } from '../api.js'
 import { errorText, t } from '../strings.js'
@@ -10,14 +12,22 @@ import { speak, ttsSupported, useSpeechRecognition } from '../speech.js'
 
 const IDLE_NUDGE_MS = 12000
 
-// Режим 2 «Разговор»: выбор ситуации -> диалог с лестницей подсказок -> разбор.
+const SCENARIO_META = {
+  intro: { emoji: '👋', badge: '5 реплик · Знакомство', accent: 'teal' },
+  cafe: { emoji: '🍔', badge: '5 реплик · Еда и заказ', accent: 'mango' },
+  school: { emoji: '🎒', badge: '4 реплики · Учёба', accent: 'blue' },
+  shop: { emoji: '👕', badge: '4 реплики · Покупки', accent: 'coral' },
+  directions: { emoji: '🗺️', badge: '4 реплики · В городе', accent: 'mint' },
+  airport: { emoji: '✈️', badge: '4 реплики · Путешествие', accent: 'sky' },
+}
+
 export default function DialogPage({ student, onSessionLost }) {
   const [scenarios, setScenarios] = useState(null)
   const [error, setError] = useState('')
   const [starting, setStarting] = useState(null)
 
-  const [session, setSession] = useState(null) // { dialog_id, scenario, total_steps }
-  const [messages, setMessages] = useState([]) // { role, text, noted }
+  const [session, setSession] = useState(null)
+  const [messages, setMessages] = useState([])
   const [step, setStep] = useState(0)
   const [stepGoal, setStepGoal] = useState('')
   const [misses, setMisses] = useState(0)
@@ -25,6 +35,7 @@ export default function DialogPage({ student, onSessionLost }) {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [done, setDone] = useState(false)
+  const [earned, setEarned] = useState(false)
   const [review, setReview] = useState(null)
   const [nudge, setNudge] = useState(false)
   const [sound, setSound] = useState(true)
@@ -45,7 +56,6 @@ export default function DialogPage({ student, onSessionLost }) {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
   }, [messages, sending])
 
-  // Ученик молчит после реплики персонажа — мягко подсвечиваем кнопку подсказки.
   const resetIdle = () => {
     setNudge(false)
     clearTimeout(idleRef.current)
@@ -78,6 +88,7 @@ export default function DialogPage({ student, onSessionLost }) {
       setHint(null)
       setText('')
       setDone(false)
+      setEarned(false)
       setReview(null)
       say(data.ai_line)
       resetIdle()
@@ -117,6 +128,7 @@ export default function DialogPage({ student, onSessionLost }) {
       setStep(data.step_index)
       setStepGoal(data.step_goal || '')
       setDone(data.done)
+      if (data.done) setEarned(recordProgress(student, 'dialogs', session.dialog_id))
       say(data.reply)
       if (!data.done) resetIdle()
     } catch (err) {
@@ -166,11 +178,16 @@ export default function DialogPage({ student, onSessionLost }) {
     setReview(null)
   }
 
-  // --- выбор ситуации ---
   if (!session) {
     return (
       <Screen title={t('modes.dialog.title')}>
-        <h2 className="section-title">{t('dialog.title')}</h2>
+        <div className="scenarios-intro">
+          <h2 className="section-title">{t('dialog.title')}</h2>
+          <p className="muted">
+            В каждой ситуации 4–5 коротких реплик. Если не знаешь, что ответить — нажимай <b>«Подсказка»</b>, она откроет фразу по шагам.
+          </p>
+        </div>
+
         {error && (
           <div className="notice notice--error">
             <span>{error}</span>
@@ -180,16 +197,29 @@ export default function DialogPage({ student, onSessionLost }) {
         {!scenarios && !error && <p className="muted">{t('common.loading')}</p>}
         {scenarios && (
           <div className="scenario-grid">
-            {scenarios.map((s) => (
-              <button key={s.id} type="button" className="scenario" onClick={() => begin(s.id)} disabled={Boolean(starting)}>
-                <span className="scenario__title">{s.title}</span>
-                <span className="scenario__goal">{s.goal}</span>
-                <span className="scenario__role">
-                  {t('dialog.role')}: {s.character}, {s.ai_role.toLowerCase()}
-                </span>
-                {starting === s.id && <span className="scenario__role">{t('dialog.starting')}</span>}
-              </button>
-            ))}
+            {scenarios.map((s) => {
+              const meta = SCENARIO_META[s.id] || { emoji: '💬', badge: 'Диалог', accent: 'teal' }
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`scenario scenario--${meta.accent}`}
+                  onClick={() => begin(s.id)}
+                  disabled={Boolean(starting)}
+                >
+                  <div className="scenario__head">
+                    <span className="scenario__emoji" aria-hidden="true">{meta.emoji}</span>
+                    <span className="scenario__badge">{meta.badge}</span>
+                  </div>
+                  <span className="scenario__title">{s.title}</span>
+                  <span className="scenario__goal">{s.goal}</span>
+                  <span className="scenario__role">
+                    {t('dialog.role')}: <b>{s.character}</b> ({s.ai_role.toLowerCase()})
+                  </span>
+                  {starting === s.id && <span className="scenario__starting">{t('dialog.starting')}</span>}
+                </button>
+              )
+            })}
           </div>
         )}
       </Screen>
@@ -197,17 +227,20 @@ export default function DialogPage({ student, onSessionLost }) {
   }
 
   const { scenario } = session
+  const meta = SCENARIO_META[scenario.id] || { emoji: '💬' }
 
-  // --- разбор ---
   if (review) {
     return (
-      <Screen title={`${t('dialog.review')} · ${scenario.title}`} back={null} actions={<button type="button" className="link-button" onClick={leave}>{t('common.back')}</button>}>
+      <Screen
+        title={`${t('dialog.review')} · ${scenario.title}`}
+        back={null}
+        actions={<button type="button" className="link-button" onClick={leave}>{t('common.back')}</button>}
+      >
         <DialogReview review={review} onAgain={() => begin(scenario.id)} onOther={leave} />
       </Screen>
     )
   }
 
-  // --- разговор ---
   const soundToggle = ttsSupported && (
     <button type="button" className="link-button" onClick={() => setSound((v) => !v)} aria-pressed={sound}>
       {sound ? t('dialog.soundOn') : t('dialog.soundOff')}
@@ -217,9 +250,9 @@ export default function DialogPage({ student, onSessionLost }) {
   return (
     <Screen title={scenario.title} back={null} actions={soundToggle}>
       <div className="chat-head">
-        <div className="avatar" aria-hidden="true">{scenario.character.replace('Mr. ', '').charAt(0)}</div>
+        <div className="avatar" aria-hidden="true">{meta.emoji}</div>
         <div>
-          <div className="chat-head__name">{scenario.character}</div>
+          <div className="chat-head__name">{scenario.character} · {scenario.ai_role}</div>
           <div className="muted small">{scenario.goal}</div>
         </div>
       </div>
@@ -253,6 +286,7 @@ export default function DialogPage({ student, onSessionLost }) {
             <Confetti />
             {t('dialog.finished')}
           </p>
+          <div className="achievement"><SpeakPal mood="celebrate" /><div><strong>Вот это разговор!</strong><p>{earned ? '+20 очков в твою коллекцию' : 'Ты дошёл до конца диалога.'}</p></div><span aria-hidden="true">✦</span></div>
           <button type="button" className="button button--primary button--block" onClick={openReview}>
             {t('dialog.toReview')}
           </button>
@@ -260,7 +294,7 @@ export default function DialogPage({ student, onSessionLost }) {
       ) : (
         <div className="composer">
           <div className="composer__task">
-            <span className="composer__task-label">{t('dialog.nowTask')}:</span> {stepGoal}
+            <span className="composer__task-label">Твоя задача:</span> {stepGoal}
           </div>
 
           {hint && <HintLadder key={`${step}-${hint.hint_level}`} hint={hint} onUse={(value) => setText(value)} />}

@@ -20,7 +20,7 @@ export async function api(path, { method = 'GET', body, headers } = {}) {
   const data = await response.json().catch(() => null)
   if (!response.ok) {
     const detail = data?.detail
-    const code = typeof detail === 'string' ? detail : response.status === 422 ? 'validation' : 'server'
+    const code = typeof detail === 'string' ? detail : response.status === 422 ? 'validation' : response.status >= 500 && !data ? 'server_unavailable' : 'server'
     throw new ApiError(code, response.status)
   }
   return data

@@ -5,10 +5,11 @@ import WordOrderMap from '../components/WordOrderMap.jsx'
 import SpeakPanel from '../components/SpeakPanel.jsx'
 import { CheckIcon } from '../components/icons.jsx'
 import Confetti from '../components/Confetti.jsx'
+import SpeakPal from '../components/SpeakPal.jsx'
+import { recordProgress } from '../progress.js'
 import { api } from '../api.js'
 import { errorText, t } from '../strings.js'
 
-// Перемешать блоки так, чтобы правильные не оказались сразу в правильном порядке.
 function shuffleChunks(phrase) {
   const items = [...phrase.chunks, ...phrase.distractors].map(({ id, text }) => ({ id, text }))
   const correct = phrase.chunks.map((c) => c.id).join()
@@ -23,6 +24,28 @@ function shuffleChunks(phrase) {
   return items.reverse()
 }
 
+function Stepper({ current }) {
+  const steps = ['1. Напиши мысль', '2. Собери фразу', '3. Скажи вслух']
+  return (
+    <div className="stepper" aria-label="Этапы упражнения">
+      {steps.map((label, idx) => {
+        const stepNum = idx + 1
+        const cls =
+          stepNum < current
+            ? 'stepper__item stepper__item--done'
+            : stepNum === current
+              ? 'stepper__item stepper__item--active'
+              : 'stepper__item'
+        return (
+          <div key={label} className={cls}>
+            {label}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export default function Construct({ student, onSessionLost }) {
   const [text, setText] = useState('')
   const [examples, setExamples] = useState([])
@@ -35,13 +58,8 @@ export default function Construct({ student, onSessionLost }) {
   const [attemptId, setAttemptId] = useState(null)
   const [hint, setHint] = useState(null)
   const [checking, setChecking] = useState(false)
-  const [solved, setSolved] = useState(null) // { ids, sentence }
-
-  useEffect(() => {
-    api(`/api/construct/examples?level=${student.level}`)
-      .then((data) => setExamples(data.examples))
-      .catch(() => setExamples([]))
-  }, [student.level])
+  const [solved, setSolved] = useState(null)
+  const [earned, setEarned] = useState(false)
 
   const start = async (value) => {
     const nativeText = (value ?? text).trim()
@@ -68,6 +86,20 @@ export default function Construct({ student, onSessionLost }) {
     }
   }
 
+  useEffect(() => {
+    api(`/api/construct/examples?level=${student.level}`)
+      .then((data) => setExamples(data.examples))
+      .catch(() => setExamples([]))
+  }, [student.level])
+
+  useEffect(() => {
+    const quick = sessionStorage.getItem('speakup.quickstart')
+    if (quick) {
+      sessionStorage.removeItem('speakup.quickstart')
+      start(quick)
+    }
+  }, [])
+
   const check = async (ids) => {
     setChecking(true)
     setError('')
@@ -79,6 +111,7 @@ export default function Construct({ student, onSessionLost }) {
       setAttemptId(data.attempt_id)
       if (data.ok) {
         setHint(null)
+        setEarned(recordProgress(student, 'phrases', data.attempt_id))
         setSolved({ ids, sentence: data.sentence })
       } else {
         setHint(data.hint)
@@ -95,13 +128,14 @@ export default function Construct({ student, onSessionLost }) {
     setPhrase(null)
     setSolved(null)
     setHint(null)
+    setEarned(false)
     setText('')
   }
 
-  // --- шаг 1: ввод мысли ---
   if (!phrase) {
     return (
       <Screen title={t('modes.construct.title')}>
+        <Stepper current={1} />
         <form
           className="card"
           onSubmit={(e) => {
@@ -111,6 +145,9 @@ export default function Construct({ student, onSessionLost }) {
         >
           <label className="field">
             <span className="field__label field__label--big">{t('construct.prompt')}</span>
+            <span className="field__help">
+              Напиши простую мысль по-русски или по-казахски. Если не получится её разобрать, выбери готовый пример.
+            </span>
             <textarea
               className="input textarea"
               value={text}
@@ -147,8 +184,8 @@ export default function Construct({ student, onSessionLost }) {
         )}
 
         {!suggestions && examples.length > 0 && (
-          <section>
-            <h2 className="section-title section-title--small">{t('construct.examples')}</h2>
+          <section className="examples-card">
+            <h2 className="section-title section-title--small">Или нажми на готовую мысль, чтобы попробовать сразу:</h2>
             <div className="example-list">
               {examples.map((example) => (
                 <button key={example} type="button" className="example" onClick={() => start(example)} disabled={loading}>
@@ -162,15 +199,25 @@ export default function Construct({ student, onSessionLost }) {
     )
   }
 
-  // --- шаг 2: сборка, шаг 3: произнести ---
   return (
     <Screen title={t('modes.construct.title')}>
+      <Stepper current={solved ? 3 : 2} />
+
       <div className="thought">
-        <span className="thought__label">{t('construct.yourThought')}</span>
-        <span className="thought__text">{phrase.native_text}</span>
+        <div className="thought__head">
+          <span className="thought__label">{t('construct.yourThought')}</span>
+          <button type="button" className="link-button" onClick={restart}>
+            ← Другая мысль
+          </button>
+        </div>
+        <span className="thought__text">«{phrase.native_text}»</span>
       </div>
 
-      {!solved && <p className="task">{t('construct.buildTask')}</p>}
+      {!solved && (
+        <p className="task">
+          Собирай фразу по порядку. Осторожно: среди блоков спрятаны <b>типичные ошибки-ловушки</b>!
+        </p>
+      )}
 
       <ChunkBuilder
         key={phrase.target + phrase.native_text}
@@ -200,6 +247,7 @@ export default function Construct({ student, onSessionLost }) {
             </span>
             <span>{t('construct.solved')}</span>
           </div>
+          <div className="achievement"><SpeakPal mood="celebrate" /><div><strong>Отличная работа!</strong><p>{earned ? '+10 очков в твою коллекцию' : 'Ты собрал новую фразу — продолжай в своём темпе.'}</p></div><span aria-hidden="true">✦</span></div>
 
           <WordOrderMap phrase={phrase} englishOrder={solved.ids} />
 

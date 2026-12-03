@@ -1,25 +1,28 @@
 import { useState } from 'react'
 import { t } from '../strings.js'
+import { speak, ttsSupported } from '../speech.js'
 
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1)
 
-/**
- * Сборка фразы нажатиями: тап по блоку внизу добавляет его во фразу, тап во фразе — убирает.
- * Без drag and drop, чтобы удобно было с телефона.
- *
- * items     — блоки в перемешанном виде [{id, text}]
- * onCheck   — вызывается с массивом id в собранном порядке
- * highlight — id блоков, которые надо подсветить как ошибочные
- * onChange  — сообщает, что ученик что-то поменял (чтобы скрыть старую подсказку)
- */
 export default function ChunkBuilder({ items, end, onCheck, busy = false, highlight = [], onChange, locked = false }) {
   const [placed, setPlaced] = useState([])
+  const [audioEnabled, setAudioEnabled] = useState(ttsSupported)
   const byId = Object.fromEntries(items.map((item) => [item.id, item]))
   const pool = items.filter((item) => !placed.includes(item.id))
 
   const update = (next) => {
     setPlaced(next)
     onChange?.()
+  }
+
+  const addChunk = (item) => {
+    if (audioEnabled) speak(item.text, 0.95)
+    update([...placed, item.id])
+  }
+
+  const removeChunk = (id) => {
+    if (locked) return
+    update(placed.filter((x) => x !== id))
   }
 
   return (
@@ -31,7 +34,7 @@ export default function ChunkBuilder({ items, end, onCheck, busy = false, highli
             key={id}
             type="button"
             className={highlight.includes(id) ? 'chip chip--placed chip--wrong' : 'chip chip--placed'}
-            onClick={() => !locked && update(placed.filter((x) => x !== id))}
+            onClick={() => removeChunk(id)}
             disabled={locked}
           >
             {index === 0 ? capitalize(byId[id].text) : byId[id].text}
@@ -44,12 +47,21 @@ export default function ChunkBuilder({ items, end, onCheck, busy = false, highli
         <>
           <div className="builder__pool">
             {pool.map((item) => (
-              <button key={item.id} type="button" className="chip" onClick={() => update([...placed, item.id])}>
+              <button key={item.id} type="button" className="chip" onClick={() => addChunk(item)}>
                 {item.text}
               </button>
             ))}
           </div>
-          {placed.length > 0 && <p className="builder__help">{t('construct.tapToRemove')}</p>}
+          <p className="builder__help">
+            {placed.length > 0
+              ? t('construct.tapToRemove')
+              : 'Нажимай на блоки ниже, чтобы собрать фразу.'}
+          </p>
+          {ttsSupported && (
+            <button type="button" className="link-button builder__audio" aria-pressed={audioEnabled} onClick={() => setAudioEnabled((enabled) => !enabled)}>
+              {audioEnabled ? '🔊 Озвучивание блоков включено' : '🔇 Озвучивание блоков выключено'}
+            </button>
+          )}
           <div className="builder__actions">
             <button type="button" className="button" onClick={() => update([])} disabled={!placed.length || busy}>
               {t('construct.reset')}

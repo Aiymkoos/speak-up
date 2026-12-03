@@ -8,8 +8,7 @@ import DialogPage from './pages/DialogPage.jsx'
 import Teacher from './pages/Teacher.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 
-function Page() {
-  const route = useRoute()
+function Page({ route }) {
   const [student, setStudent] = useState(loadStudent)
   const [teacher, setTeacher] = useState(loadTeacher)
 
@@ -74,7 +73,7 @@ export default function App() {
       </div>
       <ErrorBoundary>
         <div className="page" key={route}>
-          <Page />
+          <Page route={route} />
         </div>
       </ErrorBoundary>
     </>
