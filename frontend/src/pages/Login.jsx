@@ -34,17 +34,20 @@ export default function Login({ initialTab = 'student', onStudent, onTeacher }) 
   }
 
   return (
-    <div className="screen screen--center">
-      <div className="brand">
-        <div className="logo" aria-hidden="true">
-          <span className="logo__bubble">Hi!</span>
-          <span className="logo__bubble logo__bubble--back">Сәлем!</span>
+    <div className="login-shell">
+      <section className="login-intro">
+        <div className="login-wordmark"><span className="wordmark-icon">S<span>↗</span></span> Speak Up</div>
+        <div className="login-intro__content">
+          <span className="eyebrow">ПРАКТИКА АНГЛИЙСКОГО</span>
+          <h1>Твои мысли.<br /><em>Твой английский.</em></h1>
+          <p>Собирай фразы, пробуй говорить и находи уверенность в каждом разговоре.</p>
+          <div className="intro-phrase" aria-hidden="true"><span>think</span><span>→</span><strong>speak</strong><span>✳</span></div>
         </div>
-        <div className="brand__name">{t('app.name')}</div>
-        <div className="brand__tagline">{t('app.tagline')}</div>
-      </div>
+        <div className="login-intro__foot">МАЛЕНЬКИЕ ШАГИ. БОЛЬШИЕ РАЗГОВОРЫ.</div>
+      </section>
 
       <form className="card login" onSubmit={submit}>
+        <div className="login-heading"><span className="eyebrow">РАДЫ ТЕБЯ ВИДЕТЬ</span><h2>Начнём?</h2><p>Выбери, как хочешь войти.</p></div>
         <div className="tabs" role="tablist">
           {['student', 'teacher'].map((key) => (
             <button
@@ -86,6 +89,7 @@ export default function Login({ initialTab = 'student', onStudent, onTeacher }) 
             maxLength={32}
             required
           />
+          <span className="field__help">Код можно узнать у учителя.</span>
         </label>
 
         {tab === 'teacher' && (
@@ -108,6 +112,7 @@ export default function Login({ initialTab = 'student', onStudent, onTeacher }) 
         <button type="submit" className="button button--primary button--block" disabled={busy}>
           {busy ? t('common.loading') : t(tab === 'student' ? 'login.studentSubmit' : 'login.teacherSubmit')}
         </button>
+        <p className="login-note">Практикуйся в своём темпе ✦</p>
       </form>
     </div>
   )

@@ -9,7 +9,7 @@ const MODES = [
 
 export default function Home({ student, onLevel, onLogout }) {
   return (
-    <div className="screen">
+    <div className="screen screen--home">
       <header className="topbar">
         <div className="brand brand--small">
           <div className="brand__name">{t('app.name')}</div>
@@ -22,7 +22,7 @@ export default function Home({ student, onLevel, onLogout }) {
       </header>
 
       <main>
-        <h1 className="greeting">{t('home.greeting', { name: student.name })}</h1>
+        <div className="home-intro"><span className="eyebrow">ТВОЯ ПРАКТИКА</span><h1 className="greeting">{t('home.greeting', { name: student.name })}</h1><p>Каждый разговор начинается с одной фразы. С чего начнём сегодня?</p></div>
 
         <div className="level">
           <span className="level__label">{t('home.level')}</span>
@@ -42,9 +42,11 @@ export default function Home({ student, onLevel, onLogout }) {
           </div>
         </div>
 
-        <nav className="modes">
+        <div className="modes-heading"><h2>Выбери свою практику</h2><span>01 — 02</span></div>
+        <nav className="modes" aria-label="Режимы практики">
           {MODES.map((mode) => (
             <button key={mode.key} type="button" className={`mode mode--${mode.key}`} onClick={() => go(mode.path)}>
+              <span className="mode__number">{mode.key === 'construct' ? '01 / THINK' : '02 / SPEAK'}</span>
               <span className="mode__art" aria-hidden="true">
                 {mode.key === 'construct' ? (
                   <>
@@ -61,6 +63,7 @@ export default function Home({ student, onLevel, onLogout }) {
               </span>
               <span className="mode__title">{t(`modes.${mode.key}.title`)}</span>
               <span className="mode__text">{t(`modes.${mode.key}.text`)}</span>
+              <span className="mode__link">Начать <span aria-hidden="true">↗</span></span>
             </button>
           ))}
         </nav>
