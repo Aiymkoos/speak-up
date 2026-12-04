@@ -3,6 +3,8 @@
 import sys
 from pathlib import Path
 
+from fastapi.staticfiles import StaticFiles
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
 from app.config import settings  # noqa: E402
@@ -13,3 +15,6 @@ from app.main import _seed_if_empty, app  # noqa: E402, F401
 init_db()
 if settings.seed_demo:
     _seed_if_empty()
+
+# Маршруты API зарегистрированы выше, поэтому статический интерфейс не перехватывает их.
+app.mount("/", StaticFiles(directory=Path(__file__).resolve().parent.parent / "frontend" / "dist", html=True), name="frontend")
