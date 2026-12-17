@@ -39,6 +39,21 @@ STUDENTS = [
     ("София", 52, 8, 0, {"articles": 2, "prepositions": 2, "tense": 1, "vocabulary": 1}),
 ]
 
+# Параллельный класс для лиги «9 А против 9 Б».
+CLASS_B = {"code": "9B-2026", "name": "9 «Б»", "pin": "5678", "level": "A2"}
+STUDENTS_B = [
+    ("Асель", 44, 6, 0, {"articles": 5, "missing_be": 3, "tense": 2}),
+    ("Бекзат", 29, 4, 0, {"word_order": 6, "missing_be": 4, "prepositions": 2}),
+    ("Гульназ", 51, 8, 0, {"third_person_s": 4, "articles": 3, "question_form": 2}),
+    ("Жанибек", 22, 3, 2, {"missing_be": 8, "tense": 4, "literal_translation": 3}),
+    ("Инкар", 38, 6, 1, {"prepositions": 5, "articles": 4, "missing_be": 2}),
+    ("Мирас", 33, 5, 0, {"tense": 6, "word_order": 3, "question_form": 2}),
+    ("Томирис", 47, 7, 0, {"articles": 3, "vocabulary": 2, "missing_be": 2}),
+    ("Ержан", 16, 2, 6, {"missing_be": 6, "word_order": 5, "articles": 2}),
+    ("Айгерим", 40, 6, 1, {"question_form": 5, "articles": 3, "third_person_s": 2}),
+    ("Рустем", 26, 4, 1, {"literal_translation": 5, "missing_be": 3, "prepositions": 2}),
+]
+
 # Фразы, которые ученики собрали правильно (родной язык -> английский).
 CORRECT_PHRASES = [
     (native, corrected) for items in ERROR_EXAMPLES.values() for native, _, corrected, _, _ in items
@@ -83,93 +98,97 @@ def seed(drop: bool = True) -> None:
     Base.metadata.create_all(engine)
 
     with SessionLocal() as db:
-        room = Classroom(
-            code=normalize_code(CLASS["code"]),
-            name=CLASS["name"],
-            teacher_pin=CLASS["pin"],
-            level=CLASS["level"],
-        )
-        db.add(room)
-        db.flush()
-
-        for name, n_phrases, n_dialogs, last_seen, errors in STUDENTS:
-            student = Student(
-                classroom_id=room.id,
-                name=clean_name(name),
-                name_key=name_key(name),
-                created_at=now - timedelta(days=HISTORY_DAYS + 1),
-            )
-            db.add(student)
-            db.flush()
-            moments: list[datetime] = []
-
-            def when() -> datetime:
-                t = random_time(last_seen, HISTORY_DAYS, now)
-                moments.append(t)
-                return t
-
-            all_errors = [cat for cat, n in errors.items() for _ in range(n)]
-            RNG.shuffle(all_errors)
-            n_phrase_errors = min(round(len(all_errors) * PHRASE_SHARE_OF_ERRORS), n_phrases)
-            phrase_errors = all_errors[:n_phrase_errors]
-            dialog_errors = all_errors[n_phrase_errors:]
-
-            # Конструктор: сначала попытки с ошибками, остальные — удачные.
-            for i in range(n_phrases):
-                t = when()
-                if i < len(phrase_errors):
-                    category = phrase_errors[i]
-                    native, wrong, corrected, _, _ = RNG.choice(ERROR_EXAMPLES[category])
-                    attempt = PhraseAttempt(
-                        student_id=student.id, created_at=t, native_text=native,
-                        target=corrected, assembled=wrong, ok=False,
-                    )
-                    db.add(attempt)
-                    db.flush()
-                    add_error(db, student.id, category, t, "phrase", phrase_attempt_id=attempt.id)
-                else:
-                    native, target = RNG.choice(CORRECT_PHRASES)
-                    db.add(
-                        PhraseAttempt(
-                            student_id=student.id, created_at=t, native_text=native,
-                            target=target, assembled=target, ok=True, spoken=target,
-                            speech_score=round(RNG.uniform(0.78, 1.0), 2),
-                        )
-                    )
-
-            # Диалоги: ошибки раскладываем по случайным диалогам ученика.
-            dialogs = []
-            for _ in range(n_dialogs):
-                t = when()
-                completed = RNG.random() < 0.85
-                dialog = Dialog(
-                    student_id=student.id,
-                    scenario_id=RNG.choice(SCENARIOS)["id"],
-                    level=room.level,
-                    started_at=t,
-                    finished_at=t + timedelta(minutes=RNG.randint(3, 8)) if completed else None,
-                    turns=RNG.randint(4, 9),
-                    hints_used=RNG.randint(0, 4),
-                    completed=completed,
-                )
-                db.add(dialog)
-                dialogs.append(dialog)
-            db.flush()
-            for category in dialog_errors:
-                dialog = RNG.choice(dialogs)
-                t = dialog.started_at + timedelta(minutes=RNG.randint(0, 3))
-                add_error(db, student.id, category, t, "dialog", dialog_id=dialog.id)
-
-            student.last_active_at = max(moments)
-
+        _seed_class(db, CLASS, STUDENTS, now)
+        _seed_class(db, CLASS_B, STUDENTS_B, now)
         db.commit()
 
     total_errors = sum(sum(e.values()) for *_, e in STUDENTS)
     print(
         f"Готово: класс {CLASS['code']} (PIN {CLASS['pin']}), учеников: {len(STUDENTS)}, "
         f"фраз: {sum(s[1] for s in STUDENTS)}, диалогов: {sum(s[2] for s in STUDENTS)}, "
-        f"ошибок: {total_errors}."
+        f"ошибок: {total_errors}. Для лиги: {CLASS_B['code']} (PIN {CLASS_B['pin']})."
     )
+
+
+def _seed_class(db, cls: dict, students: list, now: datetime) -> None:
+    room = Classroom(
+        code=normalize_code(cls["code"]),
+        name=cls["name"],
+        teacher_pin=cls["pin"],
+        level=cls["level"],
+    )
+    db.add(room)
+    db.flush()
+
+    for name, n_phrases, n_dialogs, last_seen, errors in students:
+        student = Student(
+            classroom_id=room.id,
+            name=clean_name(name),
+            name_key=name_key(name),
+            created_at=now - timedelta(days=HISTORY_DAYS + 1),
+        )
+        db.add(student)
+        db.flush()
+        moments: list[datetime] = []
+
+        def when() -> datetime:
+            t = random_time(last_seen, HISTORY_DAYS, now)
+            moments.append(t)
+            return t
+
+        all_errors = [cat for cat, n in errors.items() for _ in range(n)]
+        RNG.shuffle(all_errors)
+        n_phrase_errors = min(round(len(all_errors) * PHRASE_SHARE_OF_ERRORS), n_phrases)
+        phrase_errors = all_errors[:n_phrase_errors]
+        dialog_errors = all_errors[n_phrase_errors:]
+
+        # Конструктор: сначала попытки с ошибками, остальные — удачные.
+        for i in range(n_phrases):
+            t = when()
+            if i < len(phrase_errors):
+                category = phrase_errors[i]
+                native, wrong, corrected, _, _ = RNG.choice(ERROR_EXAMPLES[category])
+                attempt = PhraseAttempt(
+                    student_id=student.id, created_at=t, native_text=native,
+                    target=corrected, assembled=wrong, ok=False,
+                )
+                db.add(attempt)
+                db.flush()
+                add_error(db, student.id, category, t, "phrase", phrase_attempt_id=attempt.id)
+            else:
+                native, target = RNG.choice(CORRECT_PHRASES)
+                db.add(
+                    PhraseAttempt(
+                        student_id=student.id, created_at=t, native_text=native,
+                        target=target, assembled=target, ok=True, spoken=target,
+                        speech_score=round(RNG.uniform(0.78, 1.0), 2),
+                    )
+                )
+
+        # Диалоги: ошибки раскладываем по случайным диалогам ученика.
+        dialogs = []
+        for _ in range(n_dialogs):
+            t = when()
+            completed = RNG.random() < 0.85
+            dialog = Dialog(
+                student_id=student.id,
+                scenario_id=RNG.choice(SCENARIOS)["id"],
+                level=room.level,
+                started_at=t,
+                finished_at=t + timedelta(minutes=RNG.randint(3, 8)) if completed else None,
+                turns=RNG.randint(4, 9),
+                hints_used=RNG.randint(0, 4),
+                completed=completed,
+            )
+            db.add(dialog)
+            dialogs.append(dialog)
+        db.flush()
+        for category in dialog_errors:
+            dialog = RNG.choice(dialogs)
+            t = dialog.started_at + timedelta(minutes=RNG.randint(0, 3))
+            add_error(db, student.id, category, t, "dialog", dialog_id=dialog.id)
+
+        student.last_active_at = max(moments)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -81,3 +81,76 @@ class ErrorRecord(Base):
     corrected: Mapped[str] = mapped_column(Text)
     natural: Mapped[str | None] = mapped_column(Text, nullable=True)
     explanation: Mapped[str] = mapped_column(Text)
+
+
+# --- Новые таблицы. Только новые таблицы: create_all добавит их и в уже существующую базу. ---
+
+
+class RapidAttempt(Base):
+    """Ответ в режиме «Без перевода в голове»: ситуация и несколько секунд на старт речи."""
+
+    __tablename__ = "rapid_attempts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    scenario_id: Mapped[str] = mapped_column(String(32))
+    step_index: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text, default="")
+    in_time: Mapped[bool] = mapped_column(Boolean, default=False)
+    ok: Mapped[bool] = mapped_column(Boolean, default=False)
+    reaction_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class CustomScenario(Base):
+    """Ситуация, которую ученик придумал сам или которую собрали по теме урока."""
+
+    __tablename__ = "custom_scenarios"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    topic: Mapped[str] = mapped_column(String(120))
+    source: Mapped[str] = mapped_column(String(8))  # "llm" | "pack"
+    data: Mapped[dict] = mapped_column(JSON)
+
+
+class ClassPlan(Base):
+    """Привязка класса к школьной программе: параллель и текущий раздел."""
+
+    __tablename__ = "class_plans"
+
+    classroom_id: Mapped[int] = mapped_column(ForeignKey("classrooms.id"), primary_key=True)
+    grade: Mapped[int] = mapped_column(Integer)
+    unit: Mapped[str] = mapped_column(String(32))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PairRoom(Base):
+    """Диалог двух учеников одного класса. ИИ-модератор подсказывает и разбирает ошибки."""
+
+    __tablename__ = "pair_rooms"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    classroom_id: Mapped[int] = mapped_column(ForeignKey("classrooms.id"), index=True)
+    code: Mapped[str] = mapped_column(String(8), index=True)
+    card: Mapped[str] = mapped_column(String(32))
+    host_id: Mapped[int] = mapped_column(ForeignKey("students.id"))
+    guest_id: Mapped[int | None] = mapped_column(ForeignKey("students.id"), nullable=True)
+    host_role: Mapped[int] = mapped_column(Integer, default=0)  # какую роль карточки взял создатель
+    hinted_turn: Mapped[int] = mapped_column(Integer, default=-1)  # на какой реплике модератор уже подсказал
+    status: Mapped[str] = mapped_column(String(8), default="waiting")  # waiting | active | done
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class PairMessage(Base):
+    __tablename__ = "pair_messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    room_id: Mapped[int] = mapped_column(ForeignKey("pair_rooms.id"), index=True)
+    student_id: Mapped[int | None] = mapped_column(ForeignKey("students.id"), nullable=True)  # None — модератор
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    text: Mapped[str] = mapped_column(Text)
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)  # принята ли реплика (по-английски, по очереди)
+    errors: Mapped[list] = mapped_column(JSON, default=list)

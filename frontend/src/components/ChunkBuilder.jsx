@@ -6,6 +6,8 @@ const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1)
 
 export default function ChunkBuilder({ items, end, onCheck, busy = false, highlight = [], onChange, locked = false }) {
   const [placed, setPlaced] = useState([])
+  // Куда встанет следующий блок: после удаления — на освободившееся место, иначе в конец.
+  const [slot, setSlot] = useState(null)
   const [audioEnabled, setAudioEnabled] = useState(ttsSupported)
   const byId = Object.fromEntries(items.map((item) => [item.id, item]))
   const pool = items.filter((item) => !placed.includes(item.id))
@@ -17,19 +19,40 @@ export default function ChunkBuilder({ items, end, onCheck, busy = false, highli
 
   const addChunk = (item) => {
     if (audioEnabled) speak(item.text, 0.95)
-    update([...placed, item.id])
+    if (slot == null || slot >= placed.length) {
+      update([...placed, item.id])
+      return
+    }
+    update([...placed.slice(0, slot), item.id, ...placed.slice(slot)])
+    setSlot(null)
   }
 
   const removeChunk = (id) => {
     if (locked) return
-    update(placed.filter((x) => x !== id))
+    const index = placed.indexOf(id)
+    const next = placed.filter((x) => x !== id)
+    update(next)
+    setSlot(index < next.length ? index : null)
   }
+
+  const reset = () => {
+    update([])
+    setSlot(null)
+  }
+
+  const gap = (index) => (
+    <button key="slot" type="button" className="chip-slot" onClick={() => setSlot(null)}
+      aria-label="Сюда встанет следующий блок. Нажми, чтобы ставить блоки в конец">
+      сюда
+    </button>
+  )
 
   return (
     <div className={locked ? 'builder builder--locked' : 'builder'}>
       <div className="builder__line" aria-live="polite">
         {placed.length === 0 && <span className="builder__placeholder">{t('construct.tapToStart')}</span>}
-        {placed.map((id, index) => (
+        {placed.map((id, index) => [
+          slot === index && !locked ? gap(index) : null,
           <button
             key={id}
             type="button"
@@ -37,9 +60,9 @@ export default function ChunkBuilder({ items, end, onCheck, busy = false, highli
             onClick={() => removeChunk(id)}
             disabled={locked}
           >
-            {index === 0 ? capitalize(byId[id].text) : byId[id].text}
-          </button>
-        ))}
+            {index === 0 && slot !== 0 ? capitalize(byId[id].text) : byId[id].text}
+          </button>,
+        ])}
         {placed.length > 0 && <span className="builder__end">{end}</span>}
       </div>
 
@@ -53,9 +76,11 @@ export default function ChunkBuilder({ items, end, onCheck, busy = false, highli
             ))}
           </div>
           <p className="builder__help">
-            {placed.length > 0
-              ? t('construct.tapToRemove')
-              : 'Нажимай на блоки ниже, чтобы собрать фразу.'}
+            {slot != null && slot < placed.length
+              ? 'Нажми на нужный блок внизу: он встанет на место пустой рамки «сюда».'
+              : placed.length > 0
+                ? t('construct.tapToRemove')
+                : 'Нажимай на блоки, чтобы собрать фразу.'}
           </p>
           {ttsSupported && (
             <button type="button" className="link-button builder__audio" aria-pressed={audioEnabled} onClick={() => setAudioEnabled((enabled) => !enabled)}>
@@ -63,7 +88,7 @@ export default function ChunkBuilder({ items, end, onCheck, busy = false, highli
             </button>
           )}
           <div className="builder__actions">
-            <button type="button" className="button" onClick={() => update([])} disabled={!placed.length || busy}>
+            <button type="button" className="button" onClick={reset} disabled={!placed.length || busy}>
               {t('construct.reset')}
             </button>
             <button

@@ -17,6 +17,8 @@ def _bool(name: str, default: bool = False) -> bool:
 class Settings:
     def __init__(self) -> None:
         default_db = f"sqlite:///{(BASE_DIR / 'speakup.db').as_posix()}"
+        if os.getenv("SPEAKUP_TEMP_DEMO") == "1":
+            default_db = "sqlite:////tmp/studio.db"
         self.database_url = os.getenv("DATABASE_URL", "").strip() or default_db
         self.gemini_api_key = os.getenv("GEMINI_API_KEY", "").strip()
         self.llm_model = os.getenv("LLM_MODEL", "").strip() or "gemini-2.5-flash"

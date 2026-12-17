@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Screen from '../components/Screen.jsx'
 import ChunkBuilder from '../components/ChunkBuilder.jsx'
 import WordOrderMap from '../components/WordOrderMap.jsx'
@@ -37,8 +37,8 @@ function Stepper({ current }) {
               ? 'stepper__item stepper__item--active'
               : 'stepper__item'
         return (
-          <div key={label} className={cls}>
-            {label}
+          <div key={label} className={cls} aria-current={stepNum === current ? 'step' : undefined}>
+            {stepNum < current ? '✓ ' : ''}{label}
           </div>
         )
       })}
@@ -60,6 +60,7 @@ export default function Construct({ student, onSessionLost }) {
   const [checking, setChecking] = useState(false)
   const [solved, setSolved] = useState(null)
   const [earned, setEarned] = useState(false)
+  const hintRef = useRef(null)
 
   const start = async (value) => {
     const nativeText = (value ?? text).trim()
@@ -115,6 +116,8 @@ export default function Construct({ student, onSessionLost }) {
         setSolved({ ids, sentence: data.sentence })
       } else {
         setHint(data.hint)
+        // Разбор ошибки бывает ниже края экрана: показываем его.
+        setTimeout(() => hintRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50)
       }
     } catch (err) {
       if (err.code === 'student_not_found') onSessionLost()
@@ -146,7 +149,7 @@ export default function Construct({ student, onSessionLost }) {
           <label className="field">
             <span className="field__label field__label--big">{t('construct.prompt')}</span>
             <span className="field__help">
-              Напиши простую мысль по-русски или по-казахски. Если не получится её разобрать, выбери готовый пример.
+              Пиши коротко, 3–6 слов: кто, что делает, где или когда. Например: «я люблю футбол», «мы вчера ходили в кино». Длинные предложения приложение пока не разбирает.
             </span>
             <textarea
               className="input textarea"
@@ -185,7 +188,7 @@ export default function Construct({ student, onSessionLost }) {
 
         {!suggestions && examples.length > 0 && (
           <section className="examples-card">
-            <h2 className="section-title section-title--small">Или нажми на готовую мысль, чтобы попробовать сразу:</h2>
+            <h2 className="section-title section-title--small">Не знаешь, что написать? Нажми на готовую мысль:</h2>
             <div className="example-list">
               {examples.map((example) => (
                 <button key={example} type="button" className="example" onClick={() => start(example)} disabled={loading}>
@@ -231,7 +234,7 @@ export default function Construct({ student, onSessionLost }) {
       />
 
       {hint && (
-        <div className="hint" role="alert">
+        <div className="hint" role="alert" ref={hintRef}>
           {hint.category && <span className="hint__category">{t(`errors.${hint.category}`)}</span>}
           <p className="hint__text">{hint.explanation_native}</p>
         </div>

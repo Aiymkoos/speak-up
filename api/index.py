@@ -1,11 +1,15 @@
 """Точка входа для Vercel: все запросы /api/* попадают сюда и обрабатываются FastAPI."""
 
+import os
 import sys
 from pathlib import Path
 
 from fastapi.staticfiles import StaticFiles
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
+
+if os.getenv("VERCEL_PROJECT_ID") == "prj_4pLpsU2BH3WZOqpQo7mdMIf0Rvdw":
+    os.environ["SPEAKUP_TEMP_DEMO"] = "1"
 
 from app.config import settings  # noqa: E402
 from app.db import init_db  # noqa: E402

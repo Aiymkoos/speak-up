@@ -1,3 +1,4 @@
+import { loadStudent } from './session.js'
 export class ApiError extends Error {
   constructor(code, status) {
     super(code)
@@ -11,7 +12,7 @@ export async function api(path, { method = 'GET', body, headers } = {}) {
   try {
     response = await fetch(path, {
       method,
-      headers: { 'Content-Type': 'application/json', ...headers },
+      headers: { 'Content-Type': 'application/json', 'X-Student-Token': loadStudent()?.token || '', ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
@@ -26,4 +27,5 @@ export async function api(path, { method = 'GET', body, headers } = {}) {
   return data
 }
 
-export const teacherHeaders = (teacher) => ({ 'X-Teacher-Pin': teacher.pin })
+// Заголовок называется по-старому, но в нём токен сессии учителя, а не PIN.
+export const teacherHeaders = (teacher) => ({ 'X-Teacher-Pin': teacher.token })

@@ -14,6 +14,11 @@ def normalize_code(code: str) -> str:
     return "".join(code.split()).upper().translate(_LOOKALIKES)
 
 
+def code_key(code: str) -> str:
+    """Код без разделителей: «9а 2026», «9A2026» и «9A-2026» совпадают."""
+    return "".join(ch for ch in normalize_code(code) if ch.isalnum())
+
+
 def clean_name(name: str) -> str:
     return " ".join(name.split())[:60]
 

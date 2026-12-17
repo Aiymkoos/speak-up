@@ -6,6 +6,9 @@ import Home from './pages/Home.jsx'
 import Construct from './pages/Construct.jsx'
 import DialogPage from './pages/DialogPage.jsx'
 import Teacher from './pages/Teacher.jsx'
+import Rapid from './pages/Rapid.jsx'
+import Pair from './pages/Pair.jsx'
+import Sounds from './pages/Sounds.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 
 function Page({ route }) {
@@ -21,7 +24,9 @@ function Page({ route }) {
     setTeacher(value)
   }
 
+  // На общем школьном компьютере вход ученика закрывает панель учителя.
   const onStudentLogin = (value) => {
+    updateTeacher(null)
     updateStudent(value)
     go('/')
   }
@@ -50,12 +55,15 @@ function Page({ route }) {
 
   if (route === '/construct') return <Construct student={student} onSessionLost={onSessionLost} />
   if (route === '/dialog') return <DialogPage student={student} onSessionLost={onSessionLost} />
+  if (route === '/rapid') return <Rapid student={student} onSessionLost={onSessionLost} />
+  if (route === '/pair') return <Pair onSessionLost={onSessionLost} />
+  if (route === '/sounds') return <Sounds />
 
   return (
     <Home
       student={student}
       onLevel={(level) => updateStudent({ ...student, level })}
-      onLogout={() => updateStudent(null)}
+      onLogout={() => { updateStudent(null); updateTeacher(null) }}
     />
   )
 }
@@ -72,7 +80,7 @@ export default function App() {
         <span className="shape shape--4" />
       </div>
       <ErrorBoundary>
-        <div className="page" key={route}>
+        <div className="page" data-role={route === '/teacher' ? 'teacher' : 'student'} key={route}>
           <Page route={route} />
         </div>
       </ErrorBoundary>

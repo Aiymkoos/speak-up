@@ -1,0 +1,85 @@
+/* Speak Up / Studio */
+@media screen {
+  :root {
+    --bg:#f4f5fa; --ink:#171835; --text:#171835; --muted:#585e77;
+    --accent:#5145cb; --accent-dark:#392ea8; --accent-soft:#eeecff; --border:#dce0ed;
+  }
+  body,.page {background:var(--bg);color:var(--ink);font-family:Inter,"Segoe UI",system-ui,sans-serif}
+  .backdrop,.welcome-pal,.hero-pal,.login-intro__steps,.hero-card::before {display:none}
+  .login-shell {max-width:1140px;gap:clamp(24px,5vw,76px)}
+  .login-intro {box-shadow:none;border:0;background:none;padding:20px 0;gap:36px}
+  .login-intro h1 {font-size:clamp(38px,4.4vw,62px);letter-spacing:-.045em;line-height:1.02;max-width:16ch}
+  .login-intro__lead {max-width:46ch;line-height:1.55}
+  .login-wordmark,.brand__name,.greeting,.section-title,h2,h3 {letter-spacing:-.025em}
+  .page .wordmark-badge {background:#5046ce;color:white;box-shadow:none;transform:none;border-radius:13px}
+  .page .lang-badge,.page .mode__pill,.page .level-panel__badge {background:#eeecff;color:#4539b2;border:0}
+  .card,.page .mode,.journey,.level-panel,.scenario,.tile,.demo-preview,.page .login {
+    border:1px solid var(--border);border-radius:20px;background:#fff;box-shadow:0 5px 20px #24204f06;
+  }
+  .page .login {padding:clamp(20px,3vw,40px);box-shadow:0 15px 60px #24204f0d}
+  .page .button,.page .input,.page .tabs,.page .tabs__item,.page .segmented__item,.page .mini-chip,.page .demo-chip {border-radius:12px;box-shadow:none}
+  .page .button,.page .input {min-height:44px;border-width:1px}
+  .page .button--primary,.page .tabs__item--active,.page .segmented__item--active,.page .demo-lang-btn--on {background:var(--accent);color:white;border-color:transparent}
+  .page .button--primary:hover:not(:disabled) {background:var(--accent-dark)}
+  .page .button--mango {background:#eeecff;color:#392ea8;border:0}
+  .page .button--mango:hover:not(:disabled) {background:#dbd7ff}
+  .hero-card {background:#21204a;box-shadow:none;border-radius:22px;padding:32px}
+  .hero-card .greeting,.hero-card .hero-card__sub {color:#fff}
+  .hero-card .hero-card__kicker {color:#c5c0ff;background:none;padding-left:0}
+  .hero-card .button--mango {background:#c8f68b;color:#243814}
+  .page .mode:hover,.page .scenario:hover {border-color:var(--accent);transform:translateY(-2px)}
+  .mode__cta,.journey__eyebrow,.demo-preview__tag {color:var(--accent-dark)}
+  .journey__icon {background:#ebebff;color:var(--accent);transform:none}
+  .journey__track span {background:var(--accent)}
+  .page .journey__stats>div {background:var(--bg);border:none}
+  .page .journey__stats strong {color:var(--ink)}
+  .work,.phonetics {margin:0 0 24px;padding:24px;overflow-wrap:anywhere}
+  .work h2,.phonetics h3 {margin-bottom:8px}
+  .work p,.phonetics p {font-size:15px;color:var(--muted);margin:8px 0 16px}
+  .work h3,.work details {margin-top:18px}
+  .work summary {cursor:pointer;padding:14px 0;border-top:1px solid var(--border);font-weight:650}
+  .work summary span {display:inline-block;margin-left:12px;color:var(--accent);font-size:14px}
+  .task-line {display:grid;gap:8px;margin-bottom:18px;min-width:0}
+  .task-line small {color:var(--muted)}
+  .solution {color:#09634c}
+  .phonetics {background:#f2f1ff;border-radius:18px;text-align:left;width:100%}
+  .sound-list {display:flex;gap:8px;flex-wrap:wrap}
+  .sound-list button {display:grid;gap:4px;background:#ffedcf;border:0;color:#834000;padding:12px;border-radius:12px}
+  .sound-list button.matched {background:#d9f7e8;color:#105d46}
+  .table-wrap {overflow-x:auto}
+  .login-intro h1 {font-weight:750}
+  .page .builder__audio {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  @media(max-width:620px) {
+    .page .table-wrap .table--class {min-width:0;display:block}
+    .page .table--class tbody {display:block}
+    .page .table--class thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+    .page .table--class .row-link {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--border);padding:12px 0}
+    .page .table--class td {border:0;padding:4px 0;white-space:normal;overflow-wrap:anywhere}
+    .page .table--class td:first-child,.page .table--class td:last-child {grid-column:1/-1}
+    .page .table--class td.num {text-align:left}
+    .page .table--class td.num::before {display:block;font-size:12px;color:var(--muted)}
+    .page .table--class td:nth-child(2)::before {content:"Фразы"}
+    .page .table--class td:nth-child(3)::before {content:"Диалоги"}
+    .page .table--class td:nth-child(4)::before {content:"Ошибки"}
+    .page .table--class td:last-child::before {content:"Активность · "}
+  }
+  .work,.work form,.work .input,.phonetics,.sound-list button,.page .button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  @media(max-width:800px) {
+    .login-shell {display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:16px;padding:20px 16px;max-width:520px}
+    .login-intro {padding:0;gap:18px}
+    .login-intro h1 {font-size:32px;margin:0}
+    .login-intro__lead,.login-intro .demo-preview {display:none}
+    .page .login {max-width:none}
+    .hero-card,.journey,.modes {grid-template-columns:minmax(0,1fr)}
+    .hero-card,.page .mode,.journey,.work,.phonetics {padding:18px}
+    .page .input {min-width:0;font-size:16px}
+    .page .topbar {flex-wrap:wrap;gap:10px}
+    .page .topbar__title {flex:1 1 120px;font-size:18px}
+    .page .button {height:auto}
+    .page .composer__form {display:flex;flex-wrap:wrap}
+    .page .composer__form .input {flex:1 1 185px}
+    .composer__form .button {flex:1 1 auto}
+    .sheet__actions,.sheet__head {flex-wrap:wrap}
+    .page .journey__stats {grid-template-columns:repeat(3,minmax(0,1fr))}
+  }
+}

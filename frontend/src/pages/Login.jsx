@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { api } from '../api.js'
 import { errorText, t } from '../strings.js'
-import SpeakPal from '../components/SpeakPal.jsx'
+import Wave from '../components/Wave.jsx'
 
 const EXAMPLES = {
   kk: {
@@ -21,8 +21,10 @@ export default function Login({ initialTab = 'student', onStudent, onTeacher }) 
   const [demoLang, setDemoLang] = useState('kk')
   const [name, setName] = useState('')
   const [classCode, setClassCode] = useState('')
+  const [password, setPassword] = useState('')
   const [pin, setPin] = useState('')
   const [error, setError] = useState('')
+  const [needPassword, setNeedPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const nameRef = useRef(null)
 
@@ -35,8 +37,10 @@ export default function Login({ initialTab = 'student', onStudent, onTeacher }) 
     setBusy(true)
     setError('')
     try {
-      onStudent(await api('/api/auth/student', { method: 'POST', body: { name: studentName, class_code: code } }))
+      onStudent(await api('/api/auth/student', { method: 'POST', body: { name: studentName, class_code: code, password } }))
     } catch (err) {
+      // Пароль спрашиваем только в настоящих классах, когда сервер его попросил.
+      if (err.code === 'password_required' || err.code === 'wrong_password') setNeedPassword(true)
       setError(errorText(err.code))
     } finally {
       setBusy(false)
@@ -48,7 +52,7 @@ export default function Login({ initialTab = 'student', onStudent, onTeacher }) 
     setError('')
     try {
       const session = await api('/api/auth/teacher', { method: 'POST', body: { class_code: code, pin: teacherPin } })
-      onTeacher({ ...session, pin: teacherPin.trim() })
+      onTeacher(session)
     } catch (err) {
       setError(errorText(err.code))
     } finally {
@@ -92,10 +96,11 @@ export default function Login({ initialTab = 'student', onStudent, onTeacher }) 
         </div>
 
         <div className="login-intro__content">
-          <SpeakPal className="welcome-pal" />
-          <h1>От слов в голове — к живому разговору на английском</h1>
+
+          <h1>{tab==='teacher' ? <>Ваш класс<br />в Speak Up</> : <>Говори смелее<br />по‑английски</>}</h1>
+          {tab==='student' && <Wave />}
           <p className="login-intro__lead">
-            Интерактивный тренажёр для школьников: учит строить английские фразы без дословного перевода и тренирует речь в реальных ситуациях.
+            {tab==='teacher' ? 'Посмотрите, где ученики ошибаются чаще всего, и подберите задания для класса.' : 'Собери фразу, проверь произношение и попробуй свои силы в разговоре.'}
           </p>
 
           <div className="demo-preview">
@@ -166,7 +171,7 @@ export default function Login({ initialTab = 'student', onStudent, onTeacher }) 
               className="input"
               ref={nameRef}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => { setName(e.target.value); setError('') }}
               placeholder={t('login.namePlaceholder')}
               autoComplete="given-name"
               maxLength={60}
@@ -180,7 +185,7 @@ export default function Login({ initialTab = 'student', onStudent, onTeacher }) 
           <input
             className="input"
             value={classCode}
-            onChange={(e) => setClassCode(e.target.value)}
+            onChange={(e) => { setClassCode(e.target.value); setError(''); setNeedPassword(false) }}
             placeholder={t('login.classCodePlaceholder')}
             autoCapitalize="characters"
             maxLength={32}
@@ -195,8 +200,8 @@ export default function Login({ initialTab = 'student', onStudent, onTeacher }) 
             <input
               className="input"
               value={pin}
-              onChange={(e) => setPin(e.target.value)}
-              placeholder="1234"
+              onChange={(e) => { setPin(e.target.value); setError('') }}
+              placeholder="4 цифры"
               inputMode="numeric"
               type="password"
               maxLength={16}
@@ -205,6 +210,14 @@ export default function Login({ initialTab = 'student', onStudent, onTeacher }) 
           </label>
         )}
 
+        {tab === 'student' && needPassword && (
+          <label className="field">
+            <span className="field__label">Пароль ученика</span>
+            <input className="input" type="password" autoComplete="current-password" maxLength={128} value={password} autoFocus
+              onChange={(e) => { setPassword(e.target.value); setError('') }} />
+            <span className="field__help">Если входишь впервые, придумай пароль от 8 символов и запомни его.</span>
+          </label>
+        )}
         {error && <p className="form-error" role="alert">{error}</p>}
 
         <button type="submit" className="button button--primary button--block" disabled={busy}>
@@ -212,7 +225,7 @@ export default function Login({ initialTab = 'student', onStudent, onTeacher }) 
         </button>
 
         <div className="quick-demo">
-          <span className="quick-demo__label">{tab === 'student' ? 'Для демо достаточно написать своё имя' : 'Вход в демонстрационный класс'}</span>
+          <span className="quick-demo__label">{tab === 'student' ? 'Данные демо могут сбрасываться. Используй псевдоним.' : 'Вход в демонстрационный класс'}</span>
           <button
             type="button"
             className="button button--mango button--block"

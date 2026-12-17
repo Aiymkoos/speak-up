@@ -1,10 +1,16 @@
 {
-  "installCommand": "pip install -r requirements.txt && cd frontend && npm install",
-  "buildCommand": "cd frontend && npm run build",
+  "buildCommand": "cd frontend && npm ci && npm run build",
   "functions": {
     "api/index.py": {
       "includeFiles": "{backend/**,frontend/dist/**}",
       "maxDuration": 30
     }
-  }
+  },
+  "outputDirectory": "frontend/dist",
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index"
+    }
+  ]
 }

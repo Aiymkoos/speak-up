@@ -3,10 +3,20 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import dialog as logic
+from .. import topics
+from .. import translate as translator
+from ..config import settings
 from ..content.scenarios import SCENARIOS_BY_ID
+from ..content.topic_packs import PACKS
 from ..db import get_db
-from ..models import Dialog, ErrorRecord, Student
+from .auth import current_student
+from ..models import CustomScenario, Dialog, ErrorRecord, Student
 from ..schemas import (
+    TranslateIn,
+    TranslateOut,
+    TopicPreviewIn,
+    TopicPreviewOut,
+    CustomTopicIn,
     DialogHintIn,
     DialogHintOut,
     DialogReviewIn,
@@ -22,10 +32,16 @@ from ..textutil import utcnow
 
 router = APIRouter(prefix="/api/dialog", tags=["dialog"])
 
-MOVE_ON = "OK, let's go on."
 
 
-def _scenario(scenario_id: str) -> dict:
+
+def _scenario(scenario_id: str, db: Session | None = None, student_id: int | None = None) -> dict:
+    if scenario_id.startswith(topics.CUSTOM_PREFIX) and db is not None:
+        suffix = scenario_id[len(topics.CUSTOM_PREFIX):]
+        row = db.get(CustomScenario, int(suffix)) if suffix.isdigit() else None
+        if row is None or row.student_id != student_id:
+            raise HTTPException(404, detail="scenario_not_found")
+        return topics.scenario_from_row(row)
     scenario = SCENARIOS_BY_ID.get(scenario_id)
     if scenario is None:
         raise HTTPException(404, detail="scenario_not_found")
@@ -37,15 +53,57 @@ def _dialog(db: Session, dialog_id: int) -> tuple[Dialog, Student, dict]:
     if dialog is None:
         raise HTTPException(404, detail="dialog_not_found")
     student = db.get(Student, dialog.student_id)
-    return dialog, student, _scenario(dialog.scenario_id)
+    return dialog, student, _scenario(dialog.scenario_id, db, dialog.student_id)
+
+
+def _scenario_out(scenario: dict) -> ScenarioOut:
+    return ScenarioOut(**{k: scenario.get(k) for k in ScenarioOut.model_fields})
+
+
+def create_custom(db: Session, student: Student, topic: str, level: str, pack_key: str | None = None,
+                  words: list[str] | None = None, title: str | None = None) -> ScenarioOut:
+    source, data = topics.build(topic, level, pack_key, words)
+    if title:
+        data["title"] = title
+    row = CustomScenario(student_id=student.id, topic=topic.strip()[:120], source=source, data=data)
+    db.add(row)
+    db.commit()
+    return _scenario_out(topics.scenario_from_row(row))
+
+
+@router.post("/custom/preview", response_model=TopicPreviewOut)
+def custom_preview(body: TopicPreviewIn, user: Student = Depends(current_student)) -> TopicPreviewOut:
+    """Показать заранее, что получится из темы, чтобы не подменять её молча."""
+    if not settings.llm_mock:
+        return TopicPreviewOut(source="llm")
+    key = topics.pick_pack(body.topic)
+    if key is None:
+        return TopicPreviewOut(source="generic", pack="generic")
+    pack = PACKS[key]
+    return TopicPreviewOut(source="pack", pack=key, title=pack["title"], emoji=pack["emoji"], goal=pack["goal"])
+
+
+@router.post("/custom", response_model=ScenarioOut)
+def custom(body: CustomTopicIn, user: Student = Depends(current_student), db: Session = Depends(get_db)) -> ScenarioOut:
+    """Своя тема: собрать ролевой диалог по теме, которую написал ученик."""
+    if body.pack is not None and body.pack != "generic" and body.pack not in PACKS:
+        raise HTTPException(422, detail="validation")
+    return create_custom(db, user, body.topic, body.level, pack_key=body.pack)
+
+
+@router.get("/custom", response_model=list[ScenarioOut])
+def my_custom(user: Student = Depends(current_student), db: Session = Depends(get_db)) -> list[ScenarioOut]:
+    rows = db.scalars(select(CustomScenario).where(CustomScenario.student_id == user.id)
+                      .order_by(CustomScenario.id.desc()).limit(6)).all()
+    return [_scenario_out(topics.scenario_from_row(r)) for r in rows]
 
 
 @router.post("/start", response_model=DialogStartOut)
-def start(body: DialogStartIn, db: Session = Depends(get_db)) -> DialogStartOut:
-    student = db.get(Student, body.student_id)
-    if student is None:
+def start(body: DialogStartIn, user: Student = Depends(current_student), db: Session = Depends(get_db)) -> DialogStartOut:
+    student = user
+    if student.id != body.student_id:
         raise HTTPException(404, detail="student_not_found")
-    scenario = _scenario(body.scenario_id)
+    scenario = _scenario(body.scenario_id, db, student.id)
 
     dialog = Dialog(student_id=student.id, scenario_id=scenario["id"], level=body.level)
     db.add(dialog)
@@ -55,7 +113,7 @@ def start(body: DialogStartIn, db: Session = Depends(get_db)) -> DialogStartOut:
     first = scenario["steps"][0]
     return DialogStartOut(
         dialog_id=dialog.id,
-        scenario=ScenarioOut(**{k: scenario[k] for k in ScenarioOut.model_fields}),
+        scenario=_scenario_out(scenario),
         total_steps=logic.step_count(scenario),
         step_index=0,
         ai_line=logic.personalize(first["ai"], student.name),
@@ -64,14 +122,22 @@ def start(body: DialogStartIn, db: Session = Depends(get_db)) -> DialogStartOut:
 
 
 @router.post("/turn", response_model=DialogTurnOut)
-def turn(body: DialogTurnIn, db: Session = Depends(get_db)) -> DialogTurnOut:
+def turn(body: DialogTurnIn, user: Student = Depends(current_student), db: Session = Depends(get_db)) -> DialogTurnOut:
     dialog, student, scenario = _dialog(db, body.dialog_id)
+    if dialog.student_id != user.id:
+        raise HTTPException(404, "dialog_not_found")
     steps = scenario["steps"]
-    if body.step_index >= len(steps):
+    if dialog.completed or body.step_index >= len(steps):
         raise HTTPException(400, detail="dialog_finished")
 
     result = logic.evaluate_turn(scenario, body.step_index, body.student_text, body.level, body.history, student.name)
 
+    if not result.fits:
+        step = steps[body.step_index]
+        example = logic.personalize(step["full"], student.name)
+        result.errors.insert(0, ErrorItem(category="context", student_text=body.student_text,
+            corrected=example, natural=example,
+            explanation_native=f"Задача шага — {step['goal'].lower()}. Попробуй ответить по образцу."))
     # Ошибки сохраняем для разбора и панели учителя (одинаковые в одном диалоге — один раз).
     for error in result.errors:
         exists = db.scalar(
@@ -98,10 +164,8 @@ def turn(body: DialogTurnIn, db: Session = Depends(get_db)) -> DialogTurnOut:
     dialog.turns += 1
     student.last_active_at = utcnow()
 
-    # Ответ не по теме: персонаж переспрашивает. Со второй попытки идём дальше, чтобы не застревать.
-    advance = result.fits or body.misses >= 1
-    reaction = result.reaction if result.fits else MOVE_ON
-    if not advance:
+    reaction = result.reaction
+    if not result.fits:
         db.commit()
         return DialogTurnOut(
             reply=result.reaction,
@@ -139,8 +203,10 @@ def turn(body: DialogTurnIn, db: Session = Depends(get_db)) -> DialogTurnOut:
 
 
 @router.post("/hint", response_model=DialogHintOut)
-def hint(body: DialogHintIn, db: Session = Depends(get_db)) -> DialogHintOut:
+def hint(body: DialogHintIn, user: Student = Depends(current_student), db: Session = Depends(get_db)) -> DialogHintOut:
     dialog, student, scenario = _dialog(db, body.dialog_id)
+    if dialog.student_id != user.id:
+        raise HTTPException(404, "dialog_not_found")
     if body.step_index >= logic.step_count(scenario):
         raise HTTPException(400, detail="dialog_finished")
     dialog.hints_used += 1
@@ -149,8 +215,10 @@ def hint(body: DialogHintIn, db: Session = Depends(get_db)) -> DialogHintOut:
 
 
 @router.post("/review", response_model=DialogReviewOut)
-def review(body: DialogReviewIn, db: Session = Depends(get_db)) -> DialogReviewOut:
+def review(body: DialogReviewIn, user: Student = Depends(current_student), db: Session = Depends(get_db)) -> DialogReviewOut:
     dialog, _, _ = _dialog(db, body.dialog_id)
+    if dialog.student_id != user.id:
+        raise HTTPException(404, "dialog_not_found")
     records = db.scalars(
         select(ErrorRecord).where(ErrorRecord.dialog_id == dialog.id).order_by(ErrorRecord.id)
     ).all()
@@ -173,3 +241,14 @@ def review(body: DialogReviewIn, db: Session = Depends(get_db)) -> DialogReviewO
         turns=dialog.turns,
         hints_used=dialog.hints_used,
     )
+
+
+@router.post("/translate", response_model=TranslateOut)
+def translate(body: TranslateIn, user: Student = Depends(current_student), db: Session = Depends(get_db)) -> TranslateOut:
+    """Перевод реплики персонажа на русский."""
+    dialog, student, scenario = _dialog(db, body.dialog_id)
+    if student.id != user.id:
+        raise HTTPException(404, detail="dialog_not_found")
+    city = topics.city_for(scenario.get("topic", "")) if scenario.get("topic") else None
+    ru, complete = translator.translate(body.text, student.name, city)
+    return TranslateOut(ru=ru, complete=complete)

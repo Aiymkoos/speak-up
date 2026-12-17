@@ -13,12 +13,11 @@ from difflib import SequenceMatcher
 
 from pydantic import BaseModel, Field
 
-from . import grammar
+from . import grammar, intent
 from .config import settings
 from .llm import LLMError, generate_json
 from .schemas import ERROR_CATEGORIES, DialogHintOut, ErrorItem, HintChunk, HintTrap, HistoryItem
 
-FITS_SIMILARITY = 0.5
 MAX_TOP_ERRORS = 3
 
 
@@ -32,21 +31,6 @@ def step_count(scenario: dict) -> int:
 
 def _norm(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9'?\s]", " ", text.lower().replace("’", "'")).split())
-
-
-def fits_by_rules(step: dict, text: str, name: str) -> bool:
-    low = f" {_norm(text)} "
-    for keyword in step["keywords"]:
-        if keyword == "?":
-            if "?" in text:
-                return True
-            continue
-        if re.search(rf"(?<![a-z']){re.escape(keyword)}(?![a-z'])", low):
-            return True
-    for sample in step["samples"]:
-        if SequenceMatcher(None, _norm(personalize(sample, name)), _norm(text)).ratio() >= FITS_SIMILARITY:
-            return True
-    return False
 
 
 @dataclass
@@ -67,12 +51,12 @@ TURN_SYSTEM = """You are {character}, {ai_role}. You are in a role-play with a s
 Scene: {title}. The student's current task (in Russian): {goal}. You just said: "{ai_line}". Good example answers: {samples}.
 
 Analyze the student's last message and return JSON:
-- fits_step: true if the message does the task, even with grammar mistakes or in a different way. false if it is off-topic, empty or not in English.
+- fits_step: true only if the student performs ALL requested actions (mentioning keywords is insufficient), even with grammar mistakes or in a different way. false if it is off-topic, empty or not in English.
 - reaction: your reply in role, in English, at most 12 words, level {level}. If fits_step is true, react briefly to what the student said and do NOT ask the next question (it is added automatically). If false, kindly ask again in a simpler way.
 - errors: up to 2 real grammar or word-choice mistakes. Ignore capital letters, punctuation, contractions and a missing final period: the text may come from speech recognition. Focus on typical mistakes of Kazakh and Russian speakers. For each: category (one of: {categories}), student_text (the student's sentence), corrected (the same sentence with minimal corrections), natural (how a native speaker would say it in this situation), explanation_native (one short sentence in Russian for a 14-year-old). No mistakes -> empty list."""
 
 
-def _by_rules(step: dict, text: str, name: str) -> TurnResult:
+def _by_rules(step: dict, text: str, name: str, scenario_id: str, index: int) -> TurnResult:
     corrected, found = grammar.analyze(text)
     # «Как сказал бы носитель» — образец шага, если он про то же самое; иначе исправленная фраза ученика.
     natural = max(
@@ -91,7 +75,10 @@ def _by_rules(step: dict, text: str, name: str) -> TurnResult:
         )
         for f in found
     ]
-    fits = fits_by_rules(step, text, name)
+    if step.get("check"):
+        fits = intent.fits_patterns(step["check"], text)  # своя тема или тема урока
+    else:
+        fits = intent.fits(scenario_id, index, text, name)
     reaction = random.choice(step["reactions"]) if fits else step["reprompt"]
     return TurnResult(fits, personalize(reaction, name), errors)
 
@@ -101,7 +88,7 @@ def evaluate_turn(
 ) -> TurnResult:
     step = scenario["steps"][step_index]
     if settings.llm_mock:
-        return _by_rules(step, text, name)
+        return _by_rules(step, text, name, scenario['id'], step_index)
 
     system = TURN_SYSTEM.format(
         character=scenario["character"],
@@ -121,7 +108,7 @@ def evaluate_turn(
         result = generate_json(_LLMTurn, system=system, prompt=prompt, mock=lambda: {}, temperature=0.5)
     except LLMError:
         # Лимит бесплатного тарифа или сбой: диалог продолжается на правилах.
-        return _by_rules(step, text, name)
+        return _by_rules(step, text, name, scenario['id'], step_index)
 
     natural = personalize(step["samples"][0], name)
     errors = [e if e.natural else e.model_copy(update={"natural": natural}) for e in result.errors[:2]]

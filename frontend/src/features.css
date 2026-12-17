@@ -1,0 +1,276 @@
+/* Новые функции: отчёты, быстрый ответ, серии, лиги, свои темы, программа, пары. Цвета берутся из темы страницы. */
+
+/* --- Отчёт учителя --- */
+.report__head {display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:flex-start}
+.report__head p {max-width:52ch}
+.report__actions {display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 4px}
+.report-print {margin-top:20px}
+.report-print__title h2 {margin:0 0 4px}
+.report-print__title p {margin:0 0 14px}
+.report-print__totals {display:flex;flex-wrap:wrap;gap:8px 18px;margin:0 0 16px;font-size:15px}
+.report-print__totals b {font-size:18px}
+.report-print__table td,.report-print__table th {white-space:nowrap}
+.report-print h3 {margin:20px 0 8px;font-size:17px}
+.report-print__errors {margin:0;padding-left:18px;line-height:1.7}
+
+@media print {
+  body:not(.printing-report) .report {display:none !important}
+  body.printing-report #print-sheet {display:none !important}
+  body.printing-report .report {border:0 !important;padding:0 !important;margin:0 !important;box-shadow:none !important}
+  .report-print__table {font-size:11px}
+  .report-print__table td,.report-print__table th {white-space:normal;padding:4px 6px}
+}
+
+/* --- Главная: три режима --- */
+.page .modes {grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.mode__preview--rapid {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rapid-chip {display:inline-flex;align-items:center;padding:6px 12px;border-radius:999px;font-weight:700;font-size:14px;background:var(--accent-soft);color:var(--accent)}
+
+/* --- Быстрый ответ --- */
+.rapid__toggles {display:flex;gap:12px;flex-wrap:wrap}
+.rapid-intro,.rapid-card,.rapid-summary {padding:clamp(20px,4vw,32px);max-width:720px;margin:0 auto 24px}
+.rapid-intro__icon {display:inline-grid;place-items:center;width:56px;height:56px;border-radius:16px;font-size:28px;background:var(--accent-soft)}
+.rapid-intro h2 {margin:14px 0 8px}
+.rapid-intro p {line-height:1.6}
+.rapid-intro__rules {margin:12px 0 20px;padding-left:20px;line-height:1.8;color:var(--muted)}
+.rapid-progress {display:flex;gap:6px;justify-content:center;margin:0 auto 18px;max-width:720px}
+.rapid-progress__dot {flex:1;height:6px;border-radius:99px;background:var(--border)}
+.rapid-progress__dot--done {background:var(--accent)}
+.rapid-progress__dot--now {background:var(--accent);opacity:.5}
+.rapid-card__scene {font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.rapid-card__line {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:clamp(24px,4.5vw,34px);font-weight:750;line-height:1.2;margin:12px 0 20px;letter-spacing:-.02em}
+.rapid-card__timer {display:flex;justify-content:center;min-height:110px;align-items:center}
+.rapid-card__go {font-size:18px;font-weight:700;color:var(--success,var(--accent))}
+.rapid-card__late {font-size:18px;font-weight:700;color:var(--danger,#c2410c)}
+.rapid-card__controls {display:flex;gap:12px;align-items:center;margin:14px 0 10px}
+.rapid-card__form {flex:1;min-width:0}
+.countdown {position:relative;width:104px;height:104px}
+.countdown svg {width:100%;height:100%;transform:rotate(-90deg)}
+.countdown__track {fill:none;stroke:var(--border);stroke-width:8}
+.countdown__bar {fill:none;stroke:var(--accent);stroke-width:8;stroke-linecap:round;transition:stroke-dashoffset .1s linear}
+.countdown span {position:absolute;inset:0;display:grid;place-items:center;font-size:34px;font-weight:800;font-variant-numeric:tabular-nums}
+.countdown--hurry .countdown__bar {stroke:var(--danger,#e4572e)}
+.rapid-feedback {display:grid;gap:8px}
+.rapid-feedback p {margin:0;line-height:1.5}
+.rapid-feedback__verdict {font-size:18px;font-weight:750;padding:12px 16px;border-radius:14px;background:var(--warning-soft,#fff4d6)}
+.rapid-feedback__verdict--ok {background:var(--success-soft,#e3f8ec)}
+.rapid-feedback__sample {display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:var(--accent-soft)}
+.rapid-feedback .button {margin-top:8px}
+.rapid-summary h2 {margin:0 0 16px}
+.rapid-summary__stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:16px}
+.rapid-summary__stats div {display:grid;gap:4px;padding:14px;border-radius:14px;background:var(--surface-alt,var(--bg))}
+.rapid-summary__stats strong {font-size:26px}
+.rapid-summary__stats span {font-size:13px;color:var(--muted)}
+.rapid-summary__actions {display:flex;gap:10px;flex-wrap:wrap}
+@media (max-width:520px) {
+  .rapid-card__controls {flex-direction:column;align-items:stretch}
+  .rapid-card__controls .mic {align-self:center}
+}
+
+/* --- Уровень, серия, цель дня, награды --- */
+.progress-panel {display:grid;gap:18px;padding:clamp(18px,3vw,28px);grid-template-columns:minmax(0,1fr) !important}
+.progress-panel__hero {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:18px;align-items:center}
+.progress-panel__avatar {display:grid;place-items:center;width:76px;height:76px;border-radius:22px;font-size:44px;background:var(--accent-soft)}
+.progress-panel__level h2 {margin:2px 0 8px;font-size:clamp(22px,3vw,28px)}
+.progress-panel__level p {margin:8px 0 0;font-size:14px;color:var(--muted)}
+.streak {display:grid;justify-items:center;gap:2px;min-width:140px;padding:14px 16px;border-radius:18px;background:var(--surface-alt,var(--bg));text-align:center}
+.streak__flame {font-size:26px;filter:grayscale(1);opacity:.55}
+.streak--on .streak__flame {filter:none;opacity:1}
+.streak strong {font-size:30px;line-height:1}
+.streak span {font-size:13px;font-weight:600}
+.streak small {font-size:12px;color:var(--muted);max-width:16ch}
+.progress-panel__row {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px}
+.daily {padding:14px 16px;border-radius:16px;border:1px solid var(--border)}
+.daily--done {border-color:var(--success,var(--accent));background:var(--success-soft,var(--accent-soft))}
+.daily__head {display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}
+.daily__head span {color:var(--muted)}
+.daily__list {list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;font-size:15px}
+.daily__list span {display:inline-block;width:20px;font-weight:800}
+.daily__item--done {color:var(--success-dark,var(--accent))}
+.week {display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-content:center}
+.week__day {display:grid;justify-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.week__day i {display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:2px dashed var(--border);font-style:normal;font-size:13px}
+.week__day--active i {border-style:solid;border-color:var(--accent);color:var(--accent)}
+.week__day--goal i {background:var(--accent);color:var(--accent-text,#fff);border-color:var(--accent)}
+.week__day--today {font-weight:800;color:var(--text,var(--ink))}
+.badges {display:flex;flex-wrap:wrap;gap:8px}
+.badge-item {display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-size:13px;border:1px dashed var(--border);color:var(--muted)}
+.badge-item span {filter:grayscale(1);opacity:.5}
+.badge-item--earned {border-style:solid;border-color:var(--accent);color:var(--text,var(--ink));background:var(--accent-soft)}
+.badge-item--earned span {filter:none;opacity:1}
+@media (max-width:640px) {
+  .progress-panel__hero {grid-template-columns:auto minmax(0,1fr)}
+  .streak {grid-column:1/-1;grid-template-columns:auto auto 1fr;justify-items:start;align-items:center;text-align:left;column-gap:8px}
+  .streak small {grid-column:1/-1;max-width:none}
+  .progress-panel__row {grid-template-columns:minmax(0,1fr)}
+}
+
+/* --- Лига --- */
+.league {padding:clamp(18px,3vw,28px);margin:0 0 24px}
+.league__head {display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.league__head h2 {margin:4px 0 6px}
+.league__cup {font-size:44px;line-height:1}
+.league__table {list-style:none;margin:14px 0;padding:0;display:grid;gap:8px}
+.league__row {display:grid;grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"place name score" "place meta score";column-gap:12px;align-items:center;padding:10px 14px;border-radius:14px;border:1px solid var(--border)}
+.league__row--mine {border-color:var(--accent);background:var(--accent-soft)}
+.league__place {grid-area:place;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;font-weight:800;background:var(--surface-alt,var(--bg))}
+.league__name {grid-area:name;font-weight:700}
+.league__meta {grid-area:meta;font-size:13px;color:var(--muted)}
+.league__score {grid-area:score;font-size:20px}
+.league__score::after {content:" оч./уч.";font-size:12px;font-weight:500;color:var(--muted)}
+.challenge {padding:14px 16px;border-radius:16px;background:var(--surface-alt,var(--bg))}
+.challenge__head {display:flex;justify-content:space-between;gap:10px}
+.challenge p {font-size:14px;color:var(--muted);margin:6px 0 10px}
+.challenge .challenge__done {color:var(--success-dark,var(--accent));font-weight:700;margin:10px 0 0}
+.league__top {margin-top:14px;font-size:14px}
+.league__top ol {margin:6px 0 0;padding-left:20px;line-height:1.7}
+
+/* --- Своя тема --- */
+.topic-maker {padding:clamp(16px,3vw,24px);margin:0 0 20px;display:grid;gap:14px}
+.topic-maker__head {display:flex;gap:14px;align-items:center}
+.topic-maker__head h3 {margin:0 0 2px}
+.topic-maker__head p {margin:0}
+.topic-maker__icon {display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:14px;font-size:24px;background:var(--accent-soft)}
+.topic-maker__examples {display:flex;flex-wrap:wrap;gap:8px}
+.topic-maker__examples .example {padding:8px 12px;border-radius:999px;font-size:14px;border:1px solid var(--border);cursor:pointer}
+.topic-maker__mine {display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+
+/* --- Ударение (кнопки слов всегда светлые, поэтому цвета фиксированные) --- */
+.syllables {letter-spacing:.01em}
+.syllables__stressed {font-weight:850;text-decoration:underline 2px;text-underline-offset:3px}
+.sound-list .stress {display:block;margin-top:2px;font-size:12px;color:inherit;opacity:.85}
+.sound-list .stress--ok {color:#105d46;opacity:1}
+.sound-list .stress--bad {color:#b42318;font-weight:700;opacity:1}
+.sound-list button.stress-miss {box-shadow:inset 0 0 0 2px #b42318}
+.stress-tip {margin-top:10px}
+
+/* --- Тема урока --- */
+.lesson {padding:clamp(18px,3vw,26px);margin:0 0 24px}
+.lesson__head {display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap;margin-bottom:14px}
+.lesson__head h2 {margin:4px 0 4px}
+.lesson__head p {margin:0}
+.lesson__words {display:flex;flex-wrap:wrap;gap:8px}
+.lesson__word {display:grid;gap:2px;text-align:left;padding:8px 12px;border-radius:12px;border:1px solid var(--border);background:var(--surface-alt,var(--bg));color:inherit;cursor:pointer;font:inherit}
+.lesson__word b {font-size:15px}
+.lesson__word span {font-size:12px;color:var(--muted)}
+.lesson__word:hover:not(:disabled) {border-color:var(--accent)}
+.lesson-plan__grades {display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.lesson-plan__grades .segmented__item {border:1px solid var(--border);padding:8px 14px;cursor:pointer}
+.lesson-plan__units {display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin:0 0 14px}
+.lesson-plan__unit {display:flex;gap:8px;align-items:center;padding:10px 12px;border-radius:12px;border:1px solid var(--border);cursor:pointer}
+.lesson-plan__unit--on {border-color:var(--accent);background:var(--accent-soft)}
+.lesson-plan__current {margin-top:16px}
+.lesson-plan__current h3 {font-size:16px;margin:0 0 10px}
+
+/* --- Диалог в паре --- */
+.pair-join {padding:clamp(16px,3vw,24px);margin:0 0 22px}
+.pair-join h2 {margin:0 0 12px;font-size:18px}
+.pair-join__code {font-size:22px;letter-spacing:.3em;max-width:180px;text-align:center}
+.pair-card {display:grid;gap:12px;align-content:start;padding:0;overflow:hidden}
+.pair-card__pick {display:grid;gap:8px;text-align:left;padding:18px;background:none;border:0;color:inherit;font:inherit;cursor:pointer}
+.pair-card--on {border-color:var(--accent)}
+.pair-card__roles {display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 18px 18px}
+.pair-card__roles .segmented__item {border:1px solid var(--border);padding:8px 14px;cursor:pointer}
+.pair-wait {display:grid;justify-items:center;text-align:center;gap:6px;padding:clamp(24px,5vw,40px);max-width:560px;margin:0 auto}
+.pair-wait__emoji {font-size:44px}
+.pair-wait h2 {margin:0}
+.pair-wait__code {font-size:clamp(48px,12vw,72px);font-weight:850;letter-spacing:.18em;font-variant-numeric:tabular-nums;color:var(--accent);margin:8px 0}
+.pair-head {display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 10px;font-size:15px}
+.pair-layout {display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px;align-items:start}
+.pair-chat {min-height:260px}
+.pair-mod {align-self:center;max-width:92%;margin:6px auto;padding:10px 14px;border-radius:14px;font-size:14px;line-height:1.45;background:var(--accent-soft);border:1px dashed var(--accent)}
+.pair-author {display:block;font-size:11px;font-weight:700;opacity:.75;margin-bottom:2px}
+.bubble--rejected {opacity:.55;text-decoration:line-through}
+.pair-hints {display:flex;flex-wrap:wrap;gap:8px}
+.pair-hints .example {padding:8px 12px;border-radius:999px;border:1px solid var(--border);cursor:pointer;font:inherit;font-size:14px}
+.pair-waiting {display:flex;gap:10px;align-items:center;padding:14px 16px;border-radius:14px;background:var(--surface-alt,var(--bg));margin:0}
+.pair-tasks {padding:16px 18px;position:sticky;top:16px}
+.pair-tasks h3 {margin:0 0 8px;font-size:16px}
+.pair-tasks ol {margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px;line-height:1.4}
+.pair-tasks__done {color:var(--muted);text-decoration:line-through}
+.pair-review {padding:clamp(18px,3vw,26px);margin-top:16px}
+.pair-review h2 {margin:0 0 6px}
+.pair-review__praise {font-size:17px;font-weight:650}
+.pair-review__error {padding:12px 14px;border-radius:14px;border:1px solid var(--border);margin:0 0 10px}
+.pair-review__error p {margin:6px 0 0}
+@media (max-width:760px) {
+  .pair-layout {grid-template-columns:minmax(0,1fr)}
+  .pair-tasks {position:static;order:-1}
+}
+
+/* --- План на сегодня (главная ученика) --- */
+.page .screen--home .hero-card.today {grid-template-columns:minmax(0,1fr)}
+.hero-card.today .greeting {max-width:none;margin:8px 0 14px}
+.today__list {list-style:none;margin:0 0 20px;padding:0;display:grid;gap:8px;max-width:640px}
+.today__item {display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 14px;border-radius:16px;background:rgba(255,255,255,.55)}
+.today__item--next {background:#fff;box-shadow:0 0 0 2px #163d33}
+.today__mark {width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:850;background:rgba(22,61,51,.12);color:#163d33}
+.today__item--done .today__mark {background:#163d33;color:#fff}
+.today__link {background:none;border:0;padding:4px 0;font:inherit;font-weight:700;font-size:16px;color:#102f28;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(16,47,40,.3);text-underline-offset:3px}
+.today__item--done .today__link {font-weight:500;text-decoration:line-through;opacity:.65}
+.today__note {font-size:13px;color:#235045;white-space:nowrap}
+.hero-card.today .today__go {font-size:17px;padding:15px 26px}
+@media (max-width:520px) {
+  .today__item {grid-template-columns:30px minmax(0,1fr);padding:10px 12px}
+  .today__note {grid-column:2;margin-top:-6px}
+  .hero-card.today .today__go {width:100%}
+}
+.page .screen--home .level-panel {margin-top:22px}
+.page .screen--home .level-panel .level-panel__desc {display:block}
+.badges .badge-item {font-family:inherit;cursor:pointer;background:transparent}
+.badges .badge-item--earned {background:var(--accent-soft)}
+.badges .badge-item[aria-pressed=true] {outline:2px solid var(--accent);outline-offset:2px}
+.badges__hint {margin:10px 0 0}
+.league__score small {display:block;font-size:11px;font-weight:500;color:var(--muted);white-space:nowrap}
+.topic-offer {margin:12px 0 4px;padding:14px 16px;border-radius:16px;border:1.5px solid var(--accent);background:var(--accent-soft)}
+.topic-offer p {margin:0 0 8px}
+.topic-offer__pick {font-size:15px}
+.topic-offer__actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.topic-maker__examples > span {align-self:center}
+
+/* --- Вкладки панели учителя --- */
+.teacher-tabs {display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;padding:6px;border-radius:16px;background:var(--surface-alt,#eef0f7);border:1px solid var(--border)}
+.teacher-tabs__item {flex:1 1 auto;min-height:44px;padding:8px 14px;border:0;border-radius:12px;background:transparent;font:inherit;font-weight:650;cursor:pointer;color:inherit;white-space:nowrap}
+.teacher-tabs__item:hover {background:rgba(255,255,255,.7)}
+.teacher-tabs__item--active {background:#fff;box-shadow:0 1px 4px rgba(20,20,60,.12);color:var(--accent)}
+.row-link__go {margin-left:10px;font-size:13px;font-weight:650;color:var(--accent);opacity:.75;white-space:nowrap}
+.row-link:hover .row-link__go,.row-link:focus .row-link__go {opacity:1}
+@media (max-width:620px) {
+  .teacher-tabs__item {padding:8px 10px;font-size:14px}
+}
+/* Отчёт: период не переносится, кнопки сразу видны */
+.report .segmented {grid-template-columns:repeat(4,auto);width:auto}
+.report .segmented__item {white-space:nowrap;padding-inline:12px}
+@media (max-width:520px) {
+  .report .segmented {grid-template-columns:repeat(2,1fr);width:100%}
+}
+
+/* --- Конструктор: место для вставки блока --- */
+.chip-slot {display:inline-flex;align-items:center;justify-content:center;min-width:64px;min-height:44px;padding:0 12px;border-radius:12px;border:2px dashed var(--accent);background:transparent;color:var(--accent);font:inherit;font-size:13px;font-weight:700;cursor:pointer;animation:slotPulse 1.2s ease-in-out infinite alternate}
+@keyframes slotPulse {from{opacity:.55}to{opacity:1}}
+@media (prefers-reduced-motion:reduce) {.chip-slot{animation:none}}
+/* Этапы конструктора — подписи, а не кнопки */
+.page .stepper__item {cursor:default;box-shadow:none}
+.page .stepper__item:not(.stepper__item--active) {background:transparent}
+
+/* --- Раздел «Произношение» --- */
+.sounds__intro {max-width:62ch;margin:0 0 14px}
+.sounds__groups {display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.sounds__group {min-height:44px;padding:8px 16px;border-radius:999px;border:1.5px solid var(--border);background:var(--surface);color:inherit;font:inherit;font-weight:650;cursor:pointer}
+.sounds__group--on {background:var(--accent);border-color:var(--accent);color:var(--accent-ink,#06231b)}
+.sounds__list {margin-bottom:18px}
+.sounds__tip {margin:0 0 12px;line-height:1.45}
+.sounds__own {margin-top:14px}
+.example--on {outline:2px solid var(--accent);outline-offset:2px}
+.sounds__practice {scroll-margin-top:16px}
+
+/* --- Диалог: без пустого места под репликами --- */
+.page .chat:not(.pair-chat) {min-height:0}
+.composer .hint-ladder {margin-top:2px}
+.bubble__translate {display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;opacity:.7;font:inherit;font-size:12px;cursor:pointer}
+.bubble__translate:hover {opacity:1}
+.bubble__ru {display:block;margin-top:6px;padding-top:6px;border-top:1px dashed currentColor;font-size:14px;opacity:.85}
+.bubble--ai {flex-wrap:wrap}
+.bubble--ai > span[lang] {flex:1 1 0;min-width:0}
+.bubble--ai .bubble__ru,.bubble--ai .bubble__translate {flex-basis:100%}
+.bubble--ai .bubble__translate {margin:2px 0 0;padding:4px 0;border:0;border-radius:0;text-align:left;text-decoration:underline;text-underline-offset:3px;font-size:13px}

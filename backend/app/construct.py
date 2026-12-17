@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from .content.phrases import PHRASES
+from .patterns import PATTERNS
 from .llm import generate_json
 from .schemas import (
     ERROR_CATEGORIES,
@@ -123,7 +124,7 @@ def match_bank(text: str) -> Phrase | None:
         return None
     tokens = query.split()
     best: tuple[float, dict, str, list] | None = None
-    for entry in PHRASES:
+    for entry in PATTERNS + PHRASES:
         for lang in ("kk", "ru"):
             native = entry.get(lang)
             if not native:
@@ -133,7 +134,7 @@ def match_bank(text: str) -> Phrase | None:
                 score = 1.0
                 native = _reorder_to_student(native, tokens)
             else:
-                score = SequenceMatcher(None, query, candidate).ratio()
+                continue
             if best is None or score > best[0]:
                 best = (score, entry, lang, native)
     if best is None or best[0] < BANK_MATCH_THRESHOLD:
@@ -261,11 +262,15 @@ def diagnose(phrase: Phrase, ids: list[str]) -> Diagnosis:
     chunk_by_id = {c.id: c for c in phrase.chunks}
     distractor_by_id = {d.id: d for d in phrase.distractors}
 
-    # 1. Взята ловушка — объясняем именно её.
-    for i in ids:
-        if i in distractor_by_id:
-            d = distractor_by_id[i]
-            return Diagnosis(False, sentence, _hint(d.category, d.explanation_native, [d.id]))
+    # 1. Взяты ловушки — объясняем первую и подсвечиваем все сразу.
+    traps = [distractor_by_id[i] for i in ids if i in distractor_by_id]
+    if traps:
+        d = traps[0]
+        text = d.explanation_native
+        if len(traps) > 1:
+            text += (" Во фразе есть ещё одна ловушка, она тоже подсвечена красным." if len(traps) == 2
+                     else " Во фразе есть ещё ловушки, они тоже подсвечены красным.")
+        return Diagnosis(False, sentence, _hint(d.category, text, [t.id for t in traps]))
 
     # 2. Не хватает блоков. Пропущенная связка или помощник вопроса — типичная ошибка.
     used = [i for i in ids if i in chunk_by_id]

@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { Assign } from '../components/Practice.jsx'
+import Report from '../components/Report.jsx'
+import { League } from '../components/Progress.jsx'
+import { PlanPicker } from '../components/Lesson.jsx'
 import Screen from '../components/Screen.jsx'
 import { api, teacherHeaders } from '../api.js'
 import { errorText, t } from '../strings.js'
@@ -34,6 +38,11 @@ function StudentCard({ teacher, studentId, onClose }) {
       .then(setData)
       .catch((err) => setError(errorText(err.code)))
   }, [studentId])
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   return (
     <div className="drawer-backdrop" onClick={onClose}>
@@ -66,7 +75,7 @@ function StudentCard({ teacher, studentId, onClose }) {
                     <span className="strike">{e.student_text}</span>
                     <span className="arrow">→</span>
                     <span className="right">{e.corrected}</span>
-                    <span className="muted small"> · {t(`teacher.source${e.source === 'dialog' ? 'Dialog' : 'Phrase'}`)}, {relativeDay(e.created_at)}</span>
+                    <span className="muted small"> · {t(`teacher.source${{ dialog: 'Dialog', rapid: 'Rapid', pair: 'Pair' }[e.source] || 'Phrase'}`)}, {relativeDay(e.created_at)}</span>
                   </div>
                 ))}
               </section>
@@ -116,7 +125,18 @@ function ExerciseSheet({ sheet, className, onClose }) {
   )
 }
 
+const TABS = [
+  { id: 'class', icon: '👥', label: 'Класс' },
+  { id: 'lesson', icon: '📘', label: 'Тема урока' },
+  { id: 'homework', icon: '📝', label: 'Задания' },
+  { id: 'report', icon: '📊', label: 'Отчёт' },
+  { id: 'league', icon: '🏆', label: 'Лига' },
+]
+const TAB_KEY = 'speakup.teacherTab'
+
 export default function Teacher({ teacher, onLogout }) {
+  const [tab, setTab] = useState(() => sessionStorage.getItem(TAB_KEY) || 'class')
+  const openTab = (id) => { setTab(id); sessionStorage.setItem(TAB_KEY, id) }
   const [stats, setStats] = useState(null)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(null)
@@ -140,11 +160,14 @@ export default function Teacher({ teacher, onLogout }) {
     load()
     const id = setInterval(load, REFRESH_MS)
     return () => clearInterval(id)
-  }, [teacher.class_code, teacher.pin])
+  }, [teacher.class_code, teacher.token])
 
-  const topic = selected || stats?.categories[0]?.category
+  const errorRows = (stats?.categories || []).filter((c) => c.students_affected > 0)
+  const topic = selected || errorRows[0]?.category
 
   const generate = async () => {
+    setSheet(null)
+    setSelected(topic)
     setGenerating(true)
     try {
       const data = await api('/api/teacher/exercises', {
@@ -181,76 +204,98 @@ export default function Teacher({ teacher, onLogout }) {
         <>
           <p className="live no-print"><span className="live__dot" />{t('teacher.live')}</p>
 
-          <div className="tiles no-print">
-            {['students', 'phrases', 'dialogs', 'errors'].map((key, i) => (
-              <div key={key} className={`tile tile--${i}`}>
-                <div className="tile__value"><CountUp value={stats.totals[key]} /></div>
-                <div className="tile__label">{t(`teacher.${key}`)}</div>
-              </div>
-            ))}
-          </div>
-
-          <section className="card no-print">
-            <h2 className="section-title">{t('teacher.topErrors')}</h2>
-            <p className="muted small">{t('teacher.thresholdNote', { n: stats.threshold })}. {t('teacher.chartHint')}.</p>
-            <ul className="bars">
-              {stats.categories.map((c, i) => (
-                <li key={c.category}>
-                  <button
-                    type="button"
-                    className={c.category === topic ? 'bar bar--selected' : 'bar'}
-                    onClick={() => setSelected(c.category)}
-                  >
-                    <span className="bar__label">{t(`errors.${c.category}`)}</span>
-                    <span className="bar__track">
-                      <span className={`bar__fill tag--${c.category}`} style={{ width: percent(c.share_students), animationDelay: `${i * 70}ms` }} />
-                    </span>
-                    <span className="bar__value">
-                      {percent(c.share_students)}
-                      <span className="muted small"> · {t('teacher.studentsAffected', { n: c.students_affected, total: stats.totals.students })}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {topic && (
-              <button type="button" className="button button--primary generate" onClick={generate} disabled={generating}>
-                {generating ? t('teacher.generating') : `${t('teacher.generate')}: ${t(`errors.${topic}`)}`}
+          <nav className="teacher-tabs no-print" role="tablist" aria-label="Разделы панели">
+            {TABS.map((item) => (
+              <button key={item.id} type="button" role="tab" aria-selected={tab === item.id}
+                className={tab === item.id ? 'teacher-tabs__item teacher-tabs__item--active' : 'teacher-tabs__item'}
+                onClick={() => openTab(item.id)}>
+                <span aria-hidden="true">{item.icon}</span> {item.label}
               </button>
-            )}
-          </section>
+            ))}
+          </nav>
 
-          <div ref={sheetRef}>
-            {sheet && <ExerciseSheet sheet={sheet} className={stats.class_name} onClose={() => setSheet(null)} />}
-          </div>
+          {tab === 'class' && (
+            <>
+              <div className="tiles no-print">
+                {['students', 'phrases', 'dialogs', 'errors'].map((key, i) => (
+                  <div key={key} className={`tile tile--${i}`}>
+                    <div className="tile__value"><CountUp value={stats.totals[key]} /></div>
+                    <div className="tile__label">{t(`teacher.${key}`)}</div>
+                  </div>
+                ))}
+              </div>
 
-          <section className="card no-print">
-            <h2 className="section-title">{t('teacher.classList')}</h2>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>{t('teacher.colName')}</th>
-                    <th className="num">{t('teacher.colPhrases')}</th>
-                    <th className="num">{t('teacher.colDialogs')}</th>
-                    <th className="num">{t('teacher.colErrors')}</th>
-                    <th>{t('teacher.colLastActive')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stats.students.map((s) => (
-                    <tr key={s.id} className="row-link" onClick={() => setCard(s.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setCard(s.id)} title={t('teacher.openCard')}>
-                      <td><span className="name-dot">{s.name.charAt(0)}</span>{s.name}</td>
-                      <td className="num">{s.phrases}</td>
-                      <td className="num">{s.dialogs}</td>
-                      <td className="num">{s.errors}</td>
-                      <td>{relativeDay(s.last_active)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+              <section className="card no-print">
+                <h2 className="section-title">{t('teacher.classList')} <span className="muted small">· за всё время</span></h2>
+                <p className="muted small">Нажмите на ученика, чтобы открыть его карточку с ошибками.</p>
+                <div className="table-wrap">
+                  <table className="table table--class">
+                    <thead>
+                      <tr>
+                        <th>{t('teacher.colName')}</th>
+                        <th className="num">{t('teacher.colPhrases')}</th>
+                        <th className="num">{t('teacher.colDialogs')}</th>
+                        <th className="num">{t('teacher.colErrors')}</th>
+                        <th>{t('teacher.colLastActive')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stats.students.map((s) => (
+                        <tr key={s.id} className="row-link" onClick={() => setCard(s.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setCard(s.id)} title={t('teacher.openCard')}>
+                          <td><span className="name-dot">{s.name.charAt(0)}</span>{s.name}<span className="row-link__go">Открыть →</span></td>
+                          <td className="num">{s.phrases}</td>
+                          <td className="num">{s.dialogs}</td>
+                          <td className="num">{s.errors}</td>
+                          <td>{relativeDay(s.last_active)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="card no-print">
+                <h2 className="section-title">{t('teacher.topErrors')}</h2>
+                {errorRows.length === 0 ? <p className="muted">Ошибок пока нет.</p> : (
+                  <>
+                    <p className="muted small">{t('teacher.thresholdNote', { n: stats.threshold })}. {t('teacher.chartHint')}. Онлайн-задание для всего класса — во вкладке «Задания».</p>
+                    <ul className="bars">
+                      {errorRows.map((c, i) => (
+                        <li key={c.category}>
+                          <button
+                            type="button"
+                            className={c.category === topic ? 'bar bar--selected' : 'bar'}
+                            disabled={generating} onClick={() => { setSheet(null); setSelected(c.category) }}
+                          >
+                            <span className="bar__label">{t(`errors.${c.category}`)}</span>
+                            <span className="bar__track">
+                              <span className={`bar__fill tag--${c.category}`} style={{ width: percent(c.share_students), animationDelay: `${i * 70}ms` }} />
+                            </span>
+                            <span className="bar__value">
+                              {percent(c.share_students)}
+                              <span className="muted small"> · {t('teacher.studentsAffected', { n: c.students_affected, total: stats.totals.students })}</span>
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {topic && errorRows.some((c) => c.category === topic) && (
+                  <button type="button" className="button button--primary generate" onClick={generate} disabled={generating}>
+                    {generating ? t('teacher.generating') : `${t('teacher.generate')}: ${t(`errors.${topic}`)}`}
+                  </button>
+                )}
+              </section>
+              <div ref={sheetRef}>
+                {sheet?.category === topic && sheet && <ExerciseSheet sheet={sheet} className={stats.class_name} onClose={() => setSheet(null)} />}
+              </div>
+            </>
+          )}
+          {tab === 'lesson' && <PlanPicker teacher={teacher} />}
+          {tab === 'homework' && <Assign teacher={teacher} stats={stats} />}
+          {tab === 'report' && <Report teacher={teacher} />}
+          {tab === 'league' && <League teacher={teacher} />}
         </>
       )}
 

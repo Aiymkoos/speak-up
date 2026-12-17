@@ -1,11 +1,14 @@
 from collections import defaultdict
 from typing import Annotated
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import activity, report
 from ..db import get_db
+from ..textutil import utcnow
 from ..exercises import generate as generate_exercises
 from ..models import Classroom, Dialog, ErrorRecord, PhraseAttempt, Student
 from ..schemas import (
@@ -159,4 +162,30 @@ def student_detail(
         errors=len(records),
         last_active=student.last_active_at,
         categories=categories,
+    )
+
+
+def _report_days(days: int) -> int:
+    if days not in report.PERIODS:
+        raise HTTPException(422, detail="validation")
+    return days
+
+
+@router.get("/class/{code}/report")
+def class_report(code: str, x_teacher_pin: PinHeader, days: int = 30, db: Session = Depends(get_db)) -> dict:
+    room = check_teacher(db, code, x_teacher_pin)
+    return report.build(db, room, _report_days(days))
+
+
+@router.get("/class/{code}/report.xlsx")
+def class_report_xlsx(code: str, x_teacher_pin: PinHeader, days: int = 30, db: Session = Depends(get_db)) -> Response:
+    room = check_teacher(db, code, x_teacher_pin)
+    data = report.to_xlsx(report.build(db, room, _report_days(days)))
+    stamp = (utcnow() + activity.SCHOOL_TZ).strftime("%Y-%m-%d")
+    ascii_name = f"speak-up-{room.code}-{stamp}.xlsx"
+    nice = quote(f"Speak Up {room.name} {stamp}.xlsx")
+    return Response(
+        data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{nice}"},
     )

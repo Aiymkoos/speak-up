@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from .. import construct as logic
 from ..db import get_db
+from .auth import current_student
 from ..llm import LLMError, LLMUnavailable
 from ..models import ErrorRecord, PhraseAttempt, Student
 from ..schemas import (
@@ -53,9 +54,9 @@ def construct(body: ConstructIn) -> ConstructOut:
 
 
 @router.post("/construct/check", response_model=CheckOut)
-def construct_check(body: CheckIn, db: Session = Depends(get_db)) -> CheckOut:
-    student = db.get(Student, body.student_id)
-    if student is None:
+def construct_check(body: CheckIn, user: Student = Depends(current_student), db: Session = Depends(get_db)) -> CheckOut:
+    student = user
+    if student.id != body.student_id:
         raise HTTPException(404, detail="student_not_found")
 
     phrase = body.phrase
@@ -99,7 +100,7 @@ def construct_check(body: CheckIn, db: Session = Depends(get_db)) -> CheckOut:
 
 
 @router.post("/check-sentence", response_model=SpeechCheckOut)
-def check_sentence(body: SpeechCheckIn, db: Session = Depends(get_db)) -> SpeechCheckOut:
+def check_sentence(body: SpeechCheckIn, user: Student = Depends(current_student), db: Session = Depends(get_db)) -> SpeechCheckOut:
     candidates = [c for c in [body.spoken, *body.alternatives] if c.strip()]
     result = logic.score_speech(body.target, candidates)
     if result.score >= SPEECH_GREAT:
@@ -111,7 +112,7 @@ def check_sentence(body: SpeechCheckIn, db: Session = Depends(get_db)) -> Speech
 
     if body.attempt_id:
         attempt = db.get(PhraseAttempt, body.attempt_id)
-        if attempt and result.score >= (attempt.speech_score or 0):
+        if attempt and attempt.student_id == user.id and result.score >= (attempt.speech_score or 0):
             attempt.spoken = result.heard
             attempt.speech_score = result.score
             db.commit()

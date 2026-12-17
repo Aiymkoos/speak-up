@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from .config import settings
 from .db import init_db
 from .llm import LLMError, LLMUnavailable, llm_mode
-from .routers import auth, construct, dialog, scenarios, teacher
+from .routers import sounds, practice, auth, construct, dialog, scenarios, teacher, rapid, progress, curriculum, pairs
 
 
 def _seed_if_empty() -> None:
@@ -59,7 +59,13 @@ def health() -> dict:
 
 
 app.include_router(auth.router)
+app.include_router(practice.router)
+app.include_router(sounds.router)
 app.include_router(construct.router)
 app.include_router(dialog.router)
 app.include_router(scenarios.router)
 app.include_router(teacher.router)
+app.include_router(rapid.router)
+app.include_router(progress.router)
+app.include_router(curriculum.router)
+app.include_router(pairs.router)

@@ -5,6 +5,9 @@ import './styles.css'
 import './support.css'
 import './refresh.css'
 import './wow.css'
+import './studio.css'
+import './voice.css'
+import './features.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

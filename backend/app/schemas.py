@@ -14,6 +14,7 @@ ERROR_CATEGORIES: tuple[str, ...] = (
     "literal_translation",
     "prepositions",
     "vocabulary",
+    "context",
     "other",
 )
 ErrorCategory = Literal[
@@ -26,6 +27,7 @@ ErrorCategory = Literal[
     "literal_translation",
     "prepositions",
     "vocabulary",
+    "context",
     "other",
 ]
 Level = Literal["A1", "A2", "B1"]
@@ -43,11 +45,13 @@ class ErrorItem(BaseModel):
 
 
 class StudentLoginIn(BaseModel):
+    password: str = Field(default="", max_length=128)
     name: str = Field(min_length=1, max_length=60)
     class_code: str = Field(min_length=1, max_length=32)
 
 
 class StudentSessionOut(BaseModel):
+    token: str
     student_id: int
     name: str
     class_code: str
@@ -63,6 +67,7 @@ class TeacherLoginIn(BaseModel):
 class TeacherSessionOut(BaseModel):
     class_code: str
     class_name: str
+    token: str
 
 
 # --- режим 1: «Мысль → фраза» ---
@@ -163,6 +168,37 @@ class ScenarioOut(BaseModel):
     goal: str
     ai_role: str
     character: str
+    emoji: str | None = None
+
+
+class CustomTopicIn(BaseModel):
+    topic: str = Field(min_length=3, max_length=120)
+    level: Level = "A2"
+    # Ключ готового набора или "generic"; пусто — подобрать по словам темы.
+    pack: str | None = Field(default=None, max_length=20)
+
+
+class TranslateIn(BaseModel):
+    dialog_id: int
+    text: str = Field(min_length=1, max_length=400)
+
+
+class TranslateOut(BaseModel):
+    ru: str
+    complete: bool
+
+
+class TopicPreviewIn(BaseModel):
+    topic: str = Field(min_length=3, max_length=120)
+
+
+class TopicPreviewOut(BaseModel):
+    """Что получится из темы: диалог от ИИ, похожий готовый набор или общий разговор."""
+    source: Literal["llm", "pack", "generic"]
+    pack: str | None = None
+    title: str | None = None
+    emoji: str | None = None
+    goal: str | None = None
 
 
 # --- режим 2: ролевой диалог ---

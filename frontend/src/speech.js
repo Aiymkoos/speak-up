@@ -81,10 +81,26 @@ function pickEnglishVoice() {
   )
 }
 
-export function speak(text, rate = 0.9) {
-  if (!ttsSupported) return
+export function speak(text, rate = 0.9, onEnd) {
+  if (!ttsSupported) {
+    onEnd?.()
+    return
+  }
   window.speechSynthesis.cancel()
   const utterance = new SpeechSynthesisUtterance(text)
+  if (onEnd) {
+    let called = false
+    const finish = () => {
+      if (!called) {
+        called = true
+        onEnd()
+      }
+    }
+    utterance.onend = finish
+    utterance.onerror = finish
+    // Некоторые браузеры не присылают onend: страхуемся по длине фразы.
+    setTimeout(finish, 1500 + text.length * 90)
+  }
   utterance.lang = 'en-US'
   utterance.rate = rate
   const voice = pickEnglishVoice()
