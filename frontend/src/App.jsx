@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { go, useRoute } from './router.js'
+import { go, readRoute, useRoute } from './router.js'
 import { loadStudent, loadTeacher, saveStudent, saveTeacher } from './session.js'
 import Login from './pages/Login.jsx'
 import Home from './pages/Home.jsx'
@@ -10,6 +10,9 @@ import Rapid from './pages/Rapid.jsx'
 import Pair from './pages/Pair.jsx'
 import Sounds from './pages/Sounds.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
+
+// Учитель открыл сайт по обычной ссылке (#/): сразу показываем его панель, а не форму входа.
+if (readRoute() === '/' && loadTeacher() && !loadStudent()) window.location.replace('#/teacher')
 
 function Page({ route }) {
   const [student, setStudent] = useState(loadStudent)
@@ -64,6 +67,7 @@ function Page({ route }) {
       student={student}
       onLevel={(level) => updateStudent({ ...student, level })}
       onLogout={() => { updateStudent(null); updateTeacher(null) }}
+      onSessionLost={onSessionLost}
     />
   )
 }

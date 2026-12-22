@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -56,8 +56,7 @@ def construct(body: ConstructIn) -> ConstructOut:
 @router.post("/construct/check", response_model=CheckOut)
 def construct_check(body: CheckIn, user: Student = Depends(current_student), db: Session = Depends(get_db)) -> CheckOut:
     student = user
-    if student.id != body.student_id:
-        raise HTTPException(404, detail="student_not_found")
+    # Кто ученик, решает токен: student_id в теле мог устареть после повторного входа.
 
     phrase = body.phrase
     attempt = db.get(PhraseAttempt, body.attempt_id) if body.attempt_id else None

@@ -32,9 +32,12 @@ export function useSpeechRecognition(lang = 'en-US') {
         rec.continuous = false
 
         let alternatives = null
+        let lastInterim = ''
+        let guard = null
         rec.onresult = (event) => {
           const results = Array.from(event.results)
-          setInterim(results.map((r) => r[0].transcript).join(' '))
+          lastInterim = results.map((r) => r[0].transcript).join(' ').trim()
+          setInterim(lastInterim)
           if (results.every((r) => r.isFinal)) {
             const count = Math.max(...results.map((r) => r.length))
             alternatives = Array.from({ length: count }, (_, k) =>
@@ -45,11 +48,18 @@ export function useSpeechRecognition(lang = 'en-US') {
         rec.onerror = (event) => {
           if (event.error !== 'aborted') setError(event.error)
         }
-        rec.onend = () => {
+        const finish = () => {
+          clearTimeout(guard)
+          if (recRef.current !== rec) return
           recRef.current = null
           setListening(false)
-          resolve(alternatives)
+          // Safari порой не помечает результат финальным: берём последнее услышанное.
+          resolve(alternatives || (lastInterim ? [lastInterim] : null))
         }
+        rec.onend = finish
+        // Safari порой не присылает onend: не даём экрану зависнуть на «Говори…».
+        rec.finishSoon = () => { clearTimeout(guard); guard = setTimeout(() => { rec.abort(); finish() }, 1500) }
+        guard = setTimeout(() => { rec.abort(); finish() }, 20000)
 
         recRef.current = rec
         setError(null)
@@ -58,6 +68,7 @@ export function useSpeechRecognition(lang = 'en-US') {
         try {
           rec.start()
         } catch {
+          clearTimeout(guard)
           recRef.current = null
           setListening(false)
           resolve(null)
@@ -66,7 +77,12 @@ export function useSpeechRecognition(lang = 'en-US') {
     [lang],
   )
 
-  const stop = useCallback(() => recRef.current?.stop(), [])
+  const stop = useCallback(() => {
+    const rec = recRef.current
+    if (!rec) return
+    rec.stop()
+    rec.finishSoon()
+  }, [])
 
   useEffect(() => () => recRef.current?.abort(), [])
 

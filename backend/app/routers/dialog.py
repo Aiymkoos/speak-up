@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import dialog as logic
+from .. import ephemeral
 from .. import topics
 from .. import translate as translator
 from ..config import settings
@@ -48,12 +50,45 @@ def _scenario(scenario_id: str, db: Session | None = None, student_id: int | Non
     return scenario
 
 
-def _dialog(db: Session, dialog_id: int) -> tuple[Dialog, Student, dict]:
+def _dialog(db: Session, dialog_id: int, user: Student) -> tuple[Dialog, Student, dict]:
     dialog = db.get(Dialog, dialog_id)
+    if dialog is None and settings.ephemeral_db and ephemeral.scenario_of(dialog_id):
+        # Временная база: разговор начат на другом экземпляре сервера, продолжаем его здесь.
+        dialog = Dialog(id=dialog_id, student_id=user.id, scenario_id=ephemeral.scenario_of(dialog_id))
+        db.add(dialog)
+        try:
+            db.commit()
+        except IntegrityError:  # его уже завёл параллельный запрос
+            db.rollback()
+            dialog = db.get(Dialog, dialog_id)
     if dialog is None:
         raise HTTPException(404, detail="dialog_not_found")
     student = db.get(Student, dialog.student_id)
     return dialog, student, _scenario(dialog.scenario_id, db, dialog.student_id)
+
+
+def _save_errors(db: Session, dialog: Dialog, errors: list[ErrorItem]) -> None:
+    for error in errors:
+        exists = db.scalar(
+            select(ErrorRecord.id).where(
+                ErrorRecord.dialog_id == dialog.id,
+                ErrorRecord.category == error.category,
+                ErrorRecord.student_text == error.student_text,
+            )
+        )
+        if not exists:
+            db.add(
+                ErrorRecord(
+                    student_id=dialog.student_id,
+                    source="dialog",
+                    dialog_id=dialog.id,
+                    category=error.category,
+                    student_text=error.student_text,
+                    corrected=error.corrected,
+                    natural=error.natural,
+                    explanation=error.explanation_native,
+                )
+            )
 
 
 def _scenario_out(scenario: dict) -> ScenarioOut:
@@ -101,11 +136,12 @@ def my_custom(user: Student = Depends(current_student), db: Session = Depends(ge
 @router.post("/start", response_model=DialogStartOut)
 def start(body: DialogStartIn, user: Student = Depends(current_student), db: Session = Depends(get_db)) -> DialogStartOut:
     student = user
-    if student.id != body.student_id:
-        raise HTTPException(404, detail="student_not_found")
+    # Кто ученик, решает токен: student_id в теле мог устареть после повторного входа.
     scenario = _scenario(body.scenario_id, db, student.id)
 
     dialog = Dialog(student_id=student.id, scenario_id=scenario["id"], level=body.level)
+    if settings.ephemeral_db:
+        dialog.id = ephemeral.new_dialog_id(scenario["id"])
     db.add(dialog)
     student.last_active_at = utcnow()
     db.commit()
@@ -123,7 +159,7 @@ def start(body: DialogStartIn, user: Student = Depends(current_student), db: Ses
 
 @router.post("/turn", response_model=DialogTurnOut)
 def turn(body: DialogTurnIn, user: Student = Depends(current_student), db: Session = Depends(get_db)) -> DialogTurnOut:
-    dialog, student, scenario = _dialog(db, body.dialog_id)
+    dialog, student, scenario = _dialog(db, body.dialog_id, user)
     if dialog.student_id != user.id:
         raise HTTPException(404, "dialog_not_found")
     steps = scenario["steps"]
@@ -139,27 +175,7 @@ def turn(body: DialogTurnIn, user: Student = Depends(current_student), db: Sessi
             corrected=example, natural=example,
             explanation_native=f"Задача шага — {step['goal'].lower()}. Попробуй ответить по образцу."))
     # Ошибки сохраняем для разбора и панели учителя (одинаковые в одном диалоге — один раз).
-    for error in result.errors:
-        exists = db.scalar(
-            select(ErrorRecord.id).where(
-                ErrorRecord.dialog_id == dialog.id,
-                ErrorRecord.category == error.category,
-                ErrorRecord.student_text == error.student_text,
-            )
-        )
-        if not exists:
-            db.add(
-                ErrorRecord(
-                    student_id=student.id,
-                    source="dialog",
-                    dialog_id=dialog.id,
-                    category=error.category,
-                    student_text=error.student_text,
-                    corrected=error.corrected,
-                    natural=error.natural,
-                    explanation=error.explanation_native,
-                )
-            )
+    _save_errors(db, dialog, result.errors)
 
     dialog.turns += 1
     student.last_active_at = utcnow()
@@ -204,7 +220,7 @@ def turn(body: DialogTurnIn, user: Student = Depends(current_student), db: Sessi
 
 @router.post("/hint", response_model=DialogHintOut)
 def hint(body: DialogHintIn, user: Student = Depends(current_student), db: Session = Depends(get_db)) -> DialogHintOut:
-    dialog, student, scenario = _dialog(db, body.dialog_id)
+    dialog, student, scenario = _dialog(db, body.dialog_id, user)
     if dialog.student_id != user.id:
         raise HTTPException(404, "dialog_not_found")
     if body.step_index >= logic.step_count(scenario):
@@ -216,9 +232,14 @@ def hint(body: DialogHintIn, user: Student = Depends(current_student), db: Sessi
 
 @router.post("/review", response_model=DialogReviewOut)
 def review(body: DialogReviewIn, user: Student = Depends(current_student), db: Session = Depends(get_db)) -> DialogReviewOut:
-    dialog, _, _ = _dialog(db, body.dialog_id)
+    dialog, _, _ = _dialog(db, body.dialog_id, user)
     if dialog.student_id != user.id:
         raise HTTPException(404, "dialog_not_found")
+    if settings.ephemeral_db:
+        _save_errors(db, dialog, body.errors)
+        dialog.turns = max(dialog.turns, body.turns)
+        dialog.hints_used = max(dialog.hints_used, body.hints_used)
+        db.commit()
     records = db.scalars(
         select(ErrorRecord).where(ErrorRecord.dialog_id == dialog.id).order_by(ErrorRecord.id)
     ).all()
@@ -246,7 +267,7 @@ def review(body: DialogReviewIn, user: Student = Depends(current_student), db: S
 @router.post("/translate", response_model=TranslateOut)
 def translate(body: TranslateIn, user: Student = Depends(current_student), db: Session = Depends(get_db)) -> TranslateOut:
     """Перевод реплики персонажа на русский."""
-    dialog, student, scenario = _dialog(db, body.dialog_id)
+    dialog, student, scenario = _dialog(db, body.dialog_id, user)
     if student.id != user.id:
         raise HTTPException(404, detail="dialog_not_found")
     city = topics.city_for(scenario.get("topic", "")) if scenario.get("topic") else None

@@ -14,7 +14,7 @@ const LEVELS = [
 ]
 
 // Первый экран: что сделать сегодня и одна главная кнопка.
-function TodayPlan({ student, unit, sets, onLogout }) {
+function TodayPlan({ student, unit, sets, onSessionLost }) {
   const [progress, setProgress] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -23,7 +23,7 @@ function TodayPlan({ student, unit, sets, onLogout }) {
     let active = true
     api('/api/progress/me')
       .then((value) => { if (active) setProgress(value) })
-      .catch((err) => { if (active && err.status === 401) onLogout() })
+      .catch((err) => { if (active && err.status === 401) onSessionLost() })
     return () => { active = false }
   }, [student.student_id])
 
@@ -99,7 +99,7 @@ function TodayPlan({ student, unit, sets, onLogout }) {
   )
 }
 
-export default function Home({ student, onLevel, onLogout }) {
+export default function Home({ student, onLevel, onLogout, onSessionLost }) {
   const currentLevel = LEVELS.find((l) => l.id === student.level) || LEVELS[1]
   const unit = useLessonUnit(student.student_id)
   const [data, setData] = useState(null)
@@ -110,7 +110,7 @@ export default function Home({ student, onLevel, onLogout }) {
         const response = await api('/api/practice/mine')
         if (active) setData(response)
       } catch (err) {
-        if (active && err.status === 401) onLogout()
+        if (active && err.status === 401) onSessionLost()
       }
     }
     sync()
@@ -134,7 +134,7 @@ export default function Home({ student, onLevel, onLogout }) {
       </header>
 
       <main>
-        <TodayPlan student={student} unit={unit} sets={data?.sets || []} onLogout={onLogout} />
+        <TodayPlan student={student} unit={unit} sets={data?.sets || []} onSessionLost={onSessionLost} />
 
         <Study sets={data?.sets || []} onFinish={(result) => setData((prev) => ({ ...prev, sets: prev.sets.map((s) => (s.id === result.id ? result : s)) }))} />
         <LessonCard unit={unit} />
@@ -218,7 +218,7 @@ export default function Home({ student, onLevel, onLogout }) {
           </button>
         </nav>
 
-        <ProgressPanel onLogout={onLogout} />
+        <ProgressPanel onLogout={onSessionLost} />
         <League />
 
         <div className="level-panel">

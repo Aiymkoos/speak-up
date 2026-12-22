@@ -46,7 +46,9 @@ Sentences are short (max 10 words), about school, family, hobbies, food, travel.
 
 
 def generate(category: str, level: str, count: int) -> ExercisesOut:
-    if category == "context":
+    from .config import settings
+
+    if category == "context" or settings.llm_mock:
         return from_bank(category, level, count)
     try:
         result = generate_json(
@@ -58,9 +60,6 @@ def generate(category: str, level: str, count: int) -> ExercisesOut:
         )
     except LLMError:
         return from_bank(category, level, count)
-    from .config import settings
-
     if len({x.answer.casefold() for x in result.exercises}) != len(result.exercises):
         return from_bank(category, level, count)
-    source = "bank" if settings.llm_mock else "llm"
-    return ExercisesOut(category=category, level=level, source=source, exercises=result.exercises[:count])
+    return ExercisesOut(category=category, level=level, source="llm", exercises=result.exercises[:count])

@@ -5,6 +5,7 @@ import { League } from '../components/Progress.jsx'
 import { PlanPicker } from '../components/Lesson.jsx'
 import Screen from '../components/Screen.jsx'
 import { api, teacherHeaders } from '../api.js'
+import { tabStorage } from '../session.js'
 import { errorText, t } from '../strings.js'
 import { percent, plural, relativeDay } from '../format.js'
 
@@ -135,8 +136,8 @@ const TABS = [
 const TAB_KEY = 'speakup.teacherTab'
 
 export default function Teacher({ teacher, onLogout }) {
-  const [tab, setTab] = useState(() => sessionStorage.getItem(TAB_KEY) || 'class')
-  const openTab = (id) => { setTab(id); sessionStorage.setItem(TAB_KEY, id) }
+  const [tab, setTab] = useState(() => tabStorage.getItem(TAB_KEY) || 'class')
+  const openTab = (id) => { setTab(id); tabStorage.setItem(TAB_KEY, id) }
   const [stats, setStats] = useState(null)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(null)
@@ -145,7 +146,11 @@ export default function Teacher({ teacher, onLogout }) {
   const [generating, setGenerating] = useState(false)
   const sheetRef = useRef(null)
 
-  const load = () =>
+  // Пока прошлый запрос не вернулся, новый не шлём: на медленной сети они копились бы.
+  const loading = useRef(false)
+  const load = () => {
+    if (loading.current) return
+    loading.current = true
     api(`/api/teacher/class/${encodeURIComponent(teacher.class_code)}/stats`, { headers: teacherHeaders(teacher) })
       .then((data) => {
         setStats(data)
@@ -155,6 +160,8 @@ export default function Teacher({ teacher, onLogout }) {
         if (err.code === 'wrong_pin') onLogout()
         else setError(errorText(err.code))
       })
+      .finally(() => { loading.current = false })
+  }
 
   useEffect(() => {
     load()

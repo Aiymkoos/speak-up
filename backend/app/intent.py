@@ -11,8 +11,8 @@ TASKS = {
         (r"bye|goodbye|see you|see ya|tomorrow|later",),
     ],
     "cafe": [
-        (r"(?:(?:can|could|may) i (?:have|get|order)|i(?:'d like| would like| want| will have|'ll have|'ll take)) .+|(?:^|^yes )(?:a |an |some |two |one )?(?:chicken |cheese )?(?:pizza|sandwich|burger|cheeseburger|soup|fries|salad|pasta|cake|rice|fish|steak|sushi|hot dog)(?: please)?$",),
-        (r"^(?:(?:yes|sure|just|and|please|ok|i'd like|i would like|i want|i'll have|i'll take|i will have|(?:can|could|may) i (?:have|get|order)|a|an|one|two|some|cup of|glass of|bottle of|black|green|hot|cold|sparkling|orange|apple|iced|small|large) )*(?:juice|water|coffee|tea|cola|coke|milk|lemonade|smoothie|soda|latte|espresso|milkshake|cappuccino|chocolate)(?: with (?:milk|sugar|ice))?(?: please| thanks| thank you)?$|^no(?: thanks| thank you)?$",),
+        (r"(?:(?:can|could|may) i (?:have|get|order)|(?:give|bring) me|i(?:'d like| would like| want| will have|'ll have|'ll take)) .+|(?:^|^yes )(?:a |an |some |two |one )?(?:chicken |cheese )?(?:pizza|sandwich|burger|cheeseburger|soup|fries|salad|pasta|cake|rice|fish|steak|sushi|hot dog)(?: please)?$",),
+        (r"^(?:(?:yes|sure|just|and|please|ok|i'd like|i would like|i want|i'll have|i'll take|i will have|(?:give|bring) me|(?:can|could|may) i (?:have|get|order)|a|an|one|two|some|cup of|glass of|bottle of|black|green|hot|cold|sparkling|orange|apple|iced|small|large) )*(?:juice|water|coffee|tea|cola|coke|milk|lemonade|smoothie|soda|latte|espresso|milkshake|cappuccino|chocolate)(?: with (?:milk|sugar|ice))?(?: please| thanks| thank you)?$|^no(?: thanks| thank you)?$",),
         (r"^here(?: please)?$|for here|to go|take ?away|eat (?:it )?(?:here|in)|stay here|with me",),
         (PRICE,),
         (r"(?:^|by |with |in |my |pay |use )(?:cash|card|credit card|debit card|visa|apple pay|kaspi)",r"thanks|thank you"),

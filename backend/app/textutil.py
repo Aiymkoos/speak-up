@@ -11,7 +11,7 @@ _LOOKALIKES = str.maketrans(
 
 
 def normalize_code(code: str) -> str:
-    return "".join(code.split()).upper().translate(_LOOKALIKES)
+    return "".join(code.split()).replace("\x00", "").upper().translate(_LOOKALIKES)
 
 
 def code_key(code: str) -> str:
@@ -20,12 +20,12 @@ def code_key(code: str) -> str:
 
 
 def clean_name(name: str) -> str:
-    return " ".join(name.split())[:60]
+    return " ".join(name.replace("\x00", "").split())[:60]
 
 
 def name_key(name: str) -> str:
     # SQLite lower() не понимает кириллицу, поэтому ключ для поиска храним отдельно.
-    return clean_name(name).casefold()
+    return clean_name(name).casefold()[:60]
 
 
 def utcnow() -> datetime:

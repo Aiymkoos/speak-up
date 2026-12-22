@@ -8,6 +8,7 @@ import SpeakPal from '../components/SpeakPal.jsx'
 import { recordProgress } from '../progress.js'
 import { MicIcon, SpeakerIcon } from '../components/icons.jsx'
 import { api } from '../api.js'
+import { tabStorage } from '../session.js'
 import { errorText, t } from '../strings.js'
 import { speak, ttsSupported, useSpeechRecognition } from '../speech.js'
 import { useLessonScenarios } from '../components/Lesson.jsx'
@@ -109,6 +110,10 @@ export default function DialogPage({ student, onSessionLost }) {
   }
   useEffect(() => () => clearTimeout(idleRef.current), [])
 
+  const hinting = useRef(false)
+  // Итоги разговора для разбора: без общей базы сервер помнит только часть реплик.
+  const seen = useRef({ errors: [], turns: 0, hints_used: 0 })
+
   const fail = (err) => {
     if (err.code === 'student_not_found') onSessionLost()
     else setError(errorText(err.code))
@@ -126,6 +131,7 @@ export default function DialogPage({ student, onSessionLost }) {
         method: 'POST',
         body: { student_id: student.student_id, scenario_id: scenarioId, level: student.level },
       })
+      seen.current = { errors: [], turns: 0, hints_used: 0 }
       setSession(data)
       setMessages([{ role: 'ai', text: data.ai_line }])
       setStep(0)
@@ -146,9 +152,9 @@ export default function DialogPage({ student, onSessionLost }) {
   }
 
   useEffect(()=>{
-    const scene=sessionStorage.getItem('speakup.scene')
+    const scene=tabStorage.getItem('speakup.scene')
     if (scene && (SCENARIO_META[scene] || scene.startsWith('custom-'))) {
-      sessionStorage.removeItem('speakup.scene')
+      tabStorage.removeItem('speakup.scene')
       begin(scene)
     }
   },[])
@@ -168,6 +174,8 @@ export default function DialogPage({ student, onSessionLost }) {
         method: 'POST',
         body: { dialog_id: session.dialog_id, step_index: step, student_text: value, level: student.level, misses: Math.min(misses, 20), history: history.slice(-40) },
       })
+      seen.current.errors = [...seen.current.errors, ...data.errors].slice(-60)
+      seen.current.turns += 1
       setMessages((list) => {
         const copy = [...list]
         copy[copy.length - 1] = { ...copy[copy.length - 1], noted: data.errors.length > 0 }
@@ -207,13 +215,18 @@ export default function DialogPage({ student, onSessionLost }) {
   }
 
   const nextHint = async () => {
+    if (hinting.current) return
+    hinting.current = true
     const level = Math.min((hint?.hint_level || 0) + 1, 4)
     resetIdle()
     try {
       setHint(await api('/api/dialog/hint', { method: 'POST', body: { dialog_id: session.dialog_id, step_index: step, hint_level: level } }))
+      seen.current.hints_used += 1
       setTimeout(() => hintRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50)
     } catch (err) {
       fail(err)
+    } finally {
+      hinting.current = false
     }
   }
 
@@ -232,7 +245,7 @@ export default function DialogPage({ student, onSessionLost }) {
 
   const openReview = async () => {
     try {
-      setReview(await api('/api/dialog/review', { method: 'POST', body: { dialog_id: session.dialog_id } }))
+      setReview(await api('/api/dialog/review', { method: 'POST', body: { dialog_id: session.dialog_id, ...seen.current } }))
     } catch (err) {
       fail(err)
     }

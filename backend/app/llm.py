@@ -11,6 +11,7 @@
 
 import json
 import logging
+import time
 from collections.abc import Callable
 from typing import TypeVar
 
@@ -20,6 +21,10 @@ from pydantic import BaseModel, ValidationError
 from .config import settings
 
 log = logging.getLogger("speakup.llm")
+
+# После сбоя (лимит, ключ, сеть) минуту сразу работаем на правилах, чтобы каждая реплика не ждала таймаута.
+PAUSE_SECONDS = 60
+_paused_until = 0.0
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -43,15 +48,17 @@ def llm_mode() -> str:
     return "mock" if settings.llm_mock else "gemini"
 
 
-def _call_gemini(system: str, prompt: str, temperature: float) -> str:
+def _call_gemini(system: str, prompt: str) -> str:
     body = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {
             "responseMimeType": "application/json",
-            "temperature": temperature,
         },
     }
+    global _paused_until
+    if time.monotonic() < _paused_until:
+        raise LLMUnavailable("llm_unavailable", "пауза после сбоя")
     try:
         resp = httpx.post(
             GEMINI_URL.format(model=settings.llm_model),
@@ -59,9 +66,12 @@ def _call_gemini(system: str, prompt: str, temperature: float) -> str:
             headers={"x-goog-api-key": settings.gemini_api_key},
             timeout=settings.llm_timeout,
         )
-    except httpx.HTTPError as exc:
+    except Exception as exc:  # не только httpx.HTTPError: кривой ключ или адрес дают другие исключения
+        _paused_until = time.monotonic() + PAUSE_SECONDS
         raise LLMUnavailable("llm_unavailable", str(exc)) from exc
 
+    if resp.status_code >= 400:
+        _paused_until = time.monotonic() + PAUSE_SECONDS
     if resp.status_code == 429 or resp.status_code >= 500:
         raise LLMUnavailable("llm_unavailable", f"HTTP {resp.status_code}: {resp.text[:300]}")
     if resp.status_code >= 400:
@@ -69,7 +79,7 @@ def _call_gemini(system: str, prompt: str, temperature: float) -> str:
 
     try:
         parts = resp.json()["candidates"][0]["content"]["parts"]
-    except (ValueError, KeyError, IndexError) as exc:
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise LLMError("llm_empty", resp.text[:300]) from exc
     # Части с thought=true — рассуждения модели, ответ в остальных.
     return "".join(p.get("text", "") for p in parts if not p.get("thought"))
@@ -91,7 +101,10 @@ def generate_json(
     mock: Callable[[], dict],
     temperature: float = 0.6,
 ) -> T:
-    """Вернуть ответ LLM как объект schema (или мок в мок-режиме)."""
+    """Вернуть ответ LLM как объект schema (или мок в мок-режиме).
+
+    temperature пока не передаём: новые модели Gemini параметры сэмплирования не принимают.
+    """
     if settings.llm_mock:
         return schema.model_validate(mock())
 
@@ -102,7 +115,7 @@ def generate_json(
 
     last_error = ""
     for attempt in range(2):
-        text = _call_gemini(system, full_prompt, temperature)
+        text = _call_gemini(system, full_prompt)
         try:
             return schema.model_validate_json(_strip_fences(text))
         except ValidationError as exc:

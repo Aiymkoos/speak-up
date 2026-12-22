@@ -118,6 +118,36 @@ def _reorder_to_student(native: list[tuple[str, str]], tokens: list[str]) -> lis
     return sorted(native, key=lambda item: position(item[0]))
 
 
+# «дукенге» вместо «дүкенге»: на многих клавиатурах нет казахской раскладки.
+_KAZAKH_FOLD = str.maketrans("әғқңөұүһі", "агкноуухи")
+
+
+def _is_typo(typed: str, word: str) -> bool:
+    """Одна опечатка в середине слова. Окончания не трогаем: «бардым» и «бардың» — разные мысли."""
+    if min(len(typed), len(word)) < 5 or typed[0] != word[0] or typed[-1] != word[-1] or abs(len(typed) - len(word)) > 1:
+        return False
+    i = next((k for k, (a, b) in enumerate(zip(typed, word)) if a != b), min(len(typed), len(word)))
+    return typed[i + 1:] == word[i:] or typed[i:] == word[i + 1:] or typed[i + 1:] == word[i + 1:]
+
+
+def _fix_tokens(tokens: list[str], candidate: list[str]) -> list[str] | None:
+    """Слова ученика в написании банка или None, если это другая фраза."""
+    if len(tokens) != len(candidate):
+        return None
+    rest = list(candidate)
+    out: list[str | None] = []
+    for token in tokens:
+        folded = token.translate(_KAZAKH_FOLD)
+        word = next((w for w in rest if w == token), None) or next(
+            (w for w in rest if w.translate(_KAZAKH_FOLD) == folded), None)
+        if word:
+            rest.remove(word)
+        out.append(word)
+    if len(rest) == 1 and _is_typo(tokens[out.index(None)].translate(_KAZAKH_FOLD), rest[0].translate(_KAZAKH_FOLD)):
+        out[out.index(None)] = rest.pop()
+    return None if rest else out
+
+
 def match_bank(text: str) -> Phrase | None:
     query = norm_native(text)
     if not query:
@@ -134,7 +164,11 @@ def match_bank(text: str) -> Phrase | None:
                 score = 1.0
                 native = _reorder_to_student(native, tokens)
             else:
-                continue
+                fixed = _fix_tokens(tokens, candidate.split())
+                if fixed is None:
+                    continue
+                score = 0.9
+                native = _reorder_to_student(native, fixed)
             if best is None or score > best[0]:
                 best = (score, entry, lang, native)
     if best is None or best[0] < BANK_MATCH_THRESHOLD:

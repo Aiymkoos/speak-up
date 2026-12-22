@@ -8,6 +8,7 @@ import Confetti from '../components/Confetti.jsx'
 import SpeakPal from '../components/SpeakPal.jsx'
 import { recordProgress } from '../progress.js'
 import { api } from '../api.js'
+import { tabStorage } from '../session.js'
 import { errorText, t } from '../strings.js'
 
 function shuffleChunks(phrase) {
@@ -94,9 +95,9 @@ export default function Construct({ student, onSessionLost }) {
   }, [student.level])
 
   useEffect(() => {
-    const quick = sessionStorage.getItem('speakup.quickstart')
+    const quick = tabStorage.getItem('speakup.quickstart')
     if (quick) {
-      sessionStorage.removeItem('speakup.quickstart')
+      tabStorage.removeItem('speakup.quickstart')
       start(quick)
     }
   }, [])

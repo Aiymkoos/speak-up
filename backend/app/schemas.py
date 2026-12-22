@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 # Единые коды ошибок: разбор, статистика и упражнения используют только их.
 ERROR_CATEGORIES: tuple[str, ...] = (
@@ -60,6 +60,8 @@ class StudentSessionOut(BaseModel):
 
 
 class TeacherLoginIn(BaseModel):
+    model_config = ConfigDict(coerce_numbers_to_str=True)  # PIN могут прислать числом
+
     class_code: str = Field(min_length=1, max_length=32)
     pin: str = Field(min_length=1, max_length=16)
 
@@ -272,6 +274,11 @@ class DialogHintOut(BaseModel):
 
 class DialogReviewIn(BaseModel):
     dialog_id: int
+    # Что ученик видел в этом разговоре. Нужно только временной базе: реплики могли попасть
+    # на разные экземпляры сервера. С общей базой эти поля не используются.
+    errors: list[ErrorItem] = Field(default_factory=list, max_length=60)
+    turns: int = Field(default=0, ge=0, le=500)
+    hints_used: int = Field(default=0, ge=0, le=500)
 
 
 class DialogReviewOut(BaseModel):

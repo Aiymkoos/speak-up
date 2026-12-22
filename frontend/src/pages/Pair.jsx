@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Screen from '../components/Screen.jsx'
 import { MicIcon } from '../components/icons.jsx'
 import { api } from '../api.js'
+import { tabStorage } from '../session.js'
 import { errorText, t } from '../strings.js'
 import { useSpeechRecognition } from '../speech.js'
 import { plural } from '../format.js'
@@ -113,12 +114,12 @@ export default function Pair({ onSessionLost }) {
 
   const open = (value) => {
     setRoom(value)
-    if (value) sessionStorage.setItem(ROOM_KEY, String(value.id))
-    else sessionStorage.removeItem(ROOM_KEY)
+    if (value) tabStorage.setItem(ROOM_KEY, String(value.id))
+    else tabStorage.removeItem(ROOM_KEY)
   }
 
   useEffect(() => {
-    const saved = sessionStorage.getItem(ROOM_KEY)
+    const saved = tabStorage.getItem(ROOM_KEY)
     if (saved) api(`/api/pairs/${saved}`).then(open).catch(() => open(null))
   }, [])
 

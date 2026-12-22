@@ -1,6 +1,7 @@
 from collections.abc import Iterator
+from threading import Lock
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .config import settings
@@ -16,9 +17,17 @@ def _normalize_url(url: str) -> str:
 
 
 DATABASE_URL = _normalize_url(settings.database_url)
-_connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+if DATABASE_URL.startswith("sqlite"):
+    _options: dict = {"connect_args": {"check_same_thread": False, "timeout": 15}}
+else:
+    # Neon закрывает простаивающие соединения и обычно работает через пулер PgBouncer:
+    # держим мало соединений, часто их обновляем и не используем подготовленные запросы.
+    _options = {
+        "connect_args": {"connect_timeout": 10, "prepare_threshold": None},
+        "pool_size": 5, "max_overflow": 5, "pool_recycle": 240, "pool_timeout": 10,
+    }
 
-engine = create_engine(DATABASE_URL, connect_args=_connect_args, pool_pre_ping=True)
+engine = create_engine(DATABASE_URL, pool_pre_ping=True, **_options)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
@@ -26,7 +35,41 @@ class Base(DeclarativeBase):
     pass
 
 
+_ready = False
+_ready_lock = Lock()
+
+
+def prepare() -> None:
+    """Один раз на процесс создать таблицы и, если база пустая, демо-класс. Данные не стираются."""
+    global _ready
+    if _ready:
+        return
+    with _ready_lock:
+        if _ready:
+            return
+        if engine.dialect.name == "postgresql":
+            # Два экземпляра могут стартовать одновременно: второй ждёт, пока первый всё создаст.
+            with engine.connect() as conn:
+                conn.execute(text("SELECT pg_advisory_lock(20260917)"))
+                try:
+                    _create_and_seed()
+                finally:
+                    conn.execute(text("SELECT pg_advisory_unlock(20260917)"))
+        else:
+            _create_and_seed()
+        _ready = True
+
+
+def _create_and_seed() -> None:
+    from .main import _seed_if_empty
+
+    init_db()
+    if settings.seed_demo:
+        _seed_if_empty()
+
+
 def get_db() -> Iterator[Session]:
+    prepare()
     db = SessionLocal()
     try:
         yield db

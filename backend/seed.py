@@ -92,6 +92,8 @@ def add_error(db, student_id: int, category: str, when: datetime, source: str, *
 
 def seed(drop: bool = True) -> None:
     """drop=False — только дописать демо-класс в пустую базу (так делает сервер при первом запуске)."""
+    import app.main  # noqa: F401  регистрирует и таблицы роутеров (входы, задания): иначе drop_all падает на Postgres
+
     now = utcnow()
     if drop:
         Base.metadata.drop_all(engine)

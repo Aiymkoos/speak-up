@@ -11,14 +11,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 if os.getenv("VERCEL_PROJECT_ID") == "prj_4pLpsU2BH3WZOqpQo7mdMIf0Rvdw":
     os.environ["SPEAKUP_TEMP_DEMO"] = "1"
 
-from app.config import settings  # noqa: E402
-from app.db import init_db  # noqa: E402
-from app.main import _seed_if_empty, app  # noqa: E402, F401
+from sqlalchemy.exc import SQLAlchemyError  # noqa: E402
+
+from app.db import prepare  # noqa: E402
+from app.main import app, log  # noqa: E402
 
 # На Vercel события запуска FastAPI могут не вызываться, поэтому готовим базу при импорте.
-init_db()
-if settings.seed_demo:
-    _seed_if_empty()
+# Если база ещё просыпается, функция не падает: подготовка повторится при первом запросе.
+try:
+    prepare()
+except SQLAlchemyError:
+    log.exception("База недоступна при запуске")
 
 # Маршруты API зарегистрированы выше, поэтому статический интерфейс не перехватывает их.
-app.mount("/", StaticFiles(directory=Path(__file__).resolve().parent.parent / "frontend" / "dist", html=True), name="frontend")
+dist = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+if dist.is_dir():
+    app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")

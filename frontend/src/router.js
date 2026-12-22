@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 // Простой роутер на hash: #/, #/construct, #/dialog, #/teacher. Без лишних зависимостей.
-const readRoute = () => window.location.hash.replace(/^#/, '') || '/'
+export const readRoute = () => window.location.hash.replace(/^#/, '') || '/'
 
 export function useRoute() {
   const [route, setRoute] = useState(readRoute)

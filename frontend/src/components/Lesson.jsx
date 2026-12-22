@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, teacherHeaders } from '../api.js'
+import { tabStorage } from '../session.js'
 import { go } from '../router.js'
 import { speak, ttsSupported } from '../speech.js'
 import { errorText } from '../strings.js'
@@ -95,7 +96,7 @@ export function PlanPicker({ teacher }) {
 // Создаёт диалог по теме урока и открывает его.
 export async function startLessonDialog(level) {
   const scenario = await api('/api/curriculum/dialog', { method: 'POST', body: { level } })
-  sessionStorage.setItem('speakup.scene', scenario.id)
+  tabStorage.setItem('speakup.scene', scenario.id)
   go('/dialog')
 }
 
