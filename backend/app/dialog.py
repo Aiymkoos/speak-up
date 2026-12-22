@@ -21,8 +21,30 @@ from .schemas import ERROR_CATEGORIES, DialogHintOut, ErrorItem, HintChunk, Hint
 MAX_TOP_ERRORS = 3
 
 
+_LATIN = dict(zip("абвгдеёзийклмнопрстуфыэәіңғүұқөһ", "a b v g d e yo z i i k l m n o p r s t u f y e a i n g u u k o h".split()))
+_LATIN |= {"ж": "zh", "ш": "sh", "ч": "ch", "щ": "sh", "х": "kh", "ц": "ts", "ю": "yu", "я": "ya", "ь": "", "ъ": ""}
+
+
+def english_name(name: str) -> str:
+    """«Аружан Т.» → «Aruzhan»: в английской реплике имя латиницей и без первой буквы фамилии."""
+    words = [w for w in name.split() if not re.fullmatch(r"\w\.*", w)] or name.split()
+    word = " ".join(words)
+    if not re.search("[а-яёәіңғүұқөһ]", word.lower()):
+        return word
+    return " ".join("".join(_LATIN.get(c, c) for c in w.lower()).capitalize() for w in words)
+
+
 def personalize(text: str, name: str) -> str:
-    return text.replace("{name}", name)
+    return text.replace("{name}", english_name(name))
+
+
+_AGE = r"\b(?:\d{1,2}|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen)\b"
+
+
+def _own_age(sample: str, text: str) -> str:
+    """Ученику 12, а в образце fifteen: в образец ставим его возраст."""
+    age = re.search(_AGE, text.lower())
+    return re.sub(_AGE, age[0], sample) if age else sample
 
 
 def step_count(scenario: dict) -> int:
@@ -65,6 +87,7 @@ def _by_rules(step: dict, text: str, name: str, scenario_id: str, index: int) ->
     )
     if SequenceMatcher(None, _norm(natural), _norm(corrected)).ratio() < 0.45:
         natural = corrected
+    natural = _own_age(natural, corrected)
     errors = [
         ErrorItem(
             category=f.category,
@@ -76,10 +99,12 @@ def _by_rules(step: dict, text: str, name: str, scenario_id: str, index: int) ->
         for f in found
     ]
     if step.get("check"):
-        fits = intent.fits_patterns(step["check"], text)  # своя тема или тема урока
+        fits = intent.fits_patterns(step["check"], text, step["ai"])  # своя тема или тема урока
     else:
-        fits = intent.fits(scenario_id, index, text, name)
-    reaction = random.choice(step["reactions"]) if fits else step["reprompt"]
+        fits = intent.fits(scenario_id, index, text, english_name(name))
+    reaction = step["reprompt"]
+    if fits:
+        reaction = intent.reply_to(step["ai"], text) or random.choice(step["reactions"])
     return TurnResult(fits, personalize(reaction, name), errors)
 
 

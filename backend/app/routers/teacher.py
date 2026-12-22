@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import activity, report
+from .. import activity, insights, report
 from ..db import get_db
 from ..textutil import utcnow
 from ..exercises import generate as generate_exercises
@@ -81,7 +81,8 @@ def class_stats(code: str, x_teacher_pin: PinHeader, db: Session = Depends(get_d
         )
         for cat, n in cat_errors.items()
     ]
-    categories.sort(key=lambda c: (c.students_affected, c.errors), reverse=True)
+    # «Ответ по ситуации» — не тема грамматики, поэтому он не заслоняет остальные.
+    categories.sort(key=lambda c: (c.category != "context", c.students_affected, c.errors), reverse=True)
 
     return ClassStatsOut(
         class_code=room.code,
@@ -155,6 +156,7 @@ def student_detail(
     categories.sort(key=lambda c: c.count, reverse=True)
 
     return StudentDetailOut(
+        weeks=insights.weeks(db, [student.id]),
         id=student.id,
         name=student.name,
         phrases=db.scalar(select(func.count()).where(PhraseAttempt.student_id == student.id)) or 0,
@@ -163,6 +165,12 @@ def student_detail(
         last_active=student.last_active_at,
         categories=categories,
     )
+
+
+@router.get("/class/{code}/insights")
+def class_insights(code: str, x_teacher_pin: PinHeader, db: Session = Depends(get_db)) -> dict:
+    """Кому помочь, кого похвалить и как класс меняется по неделям."""
+    return insights.build(db, check_teacher(db, code, x_teacher_pin))
 
 
 def _report_days(days: int) -> int:

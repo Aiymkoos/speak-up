@@ -10,9 +10,10 @@ from .. import grammar, intent
 from ..activity import XP
 from ..content.scenarios import SCENARIOS, SCENARIOS_BY_ID
 from ..db import get_db
-from ..dialog import personalize
+from ..dialog import english_name, personalize
 from ..models import ErrorRecord, RapidAttempt, Student
 from ..schemas import ErrorItem, Level
+from ..care import needs_care
 from ..textutil import utcnow
 from .auth import current_student
 
@@ -52,6 +53,7 @@ class RapidAnswerOut(BaseModel):
     goal: str
     errors: list[ErrorItem]
     xp: int
+    care: bool = False
 
 
 def round_items(student: Student, scenario_ids: list[str] | None = None, count: int = ROUND_SIZE) -> list[RapidItem]:
@@ -91,8 +93,11 @@ def answer(body: RapidAnswerIn, student: Student = Depends(current_student), db:
         raise HTTPException(404, detail="scenario_not_found")
     step = scenario["steps"][body.step_index]
     text = body.text.strip()
+    if needs_care(text):
+        return RapidAnswerOut(ok=False, in_time=False, reaction_ms=None, sample=personalize(step["full"], student.name), goal=step["goal"],
+                              errors=[], xp=0, care=True)
     in_time = body.reaction_ms is not None and body.reaction_ms <= body.seconds * 1000
-    ok = bool(text) and intent.fits(scenario["id"], body.step_index, text, student.name)
+    ok = bool(text) and intent.fits(scenario["id"], body.step_index, text, english_name(student.name), natural=True)
 
     errors: list[ErrorItem] = []
     if text:

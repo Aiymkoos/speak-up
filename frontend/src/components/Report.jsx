@@ -115,7 +115,8 @@ export default function Report({ teacher }) {
           </div>
           <div className="report-print__totals">
             <span>Занимались: <b>{t.active}</b> из {t.students}</span>
-            <span>Фраз верно: <b>{t.phrases_ok}</b> ({dash(t.accuracy, '%')})</span>
+            <span>Фраз верно: <b>{t.phrases_ok}</b> </span>
+            <span>С первого раза: <b>{dash(t.accuracy, '%')}</b></span>
             <span>Диалогов: <b>{t.dialogs}</b></span>
             <span>Быстрых ответов: <b>{t.rapid}</b></span>
             <span>Диалогов в парах: <b>{t.pairs}</b></span>
@@ -125,7 +126,7 @@ export default function Report({ teacher }) {
             <table className="table report-print__table">
               <thead>
                 <tr>
-                  <th>Ученик</th><th className="num">Фразы</th><th className="num">Точность</th><th className="num">Диалоги</th>
+                  <th>Ученик</th><th className="num">Фразы</th><th className="num">С первого раза</th><th className="num">Диалоги</th>
                   <th className="num">Быстрые</th><th className="num">Ошибки</th><th>Частая ошибка</th><th className="num">ДЗ</th><th>Последний раз</th>
                 </tr>
               </thead>
@@ -161,7 +162,7 @@ export default function Report({ teacher }) {
               <h3>Домашние задания</h3>
               <ul className="report-print__errors">
                 {report.homework.map((h) => (
-                  <li key={h.id}><b>ДЗ: {h.title || '№' + h.id}</b> · сдали {h.submitted} из {t.students} · средний результат {dash(h.average_pct, '%')}</li>
+                  <li key={h.id}><b>ДЗ: {h.title || '№' + h.id}</b> · сдали {h.submitted} из {h.assigned} · средний результат {dash(h.average_pct, '%')}</li>
                 ))}
               </ul>
             </>

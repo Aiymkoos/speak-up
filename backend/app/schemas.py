@@ -57,6 +57,55 @@ class StudentSessionOut(BaseModel):
     class_code: str
     class_name: str
     level: Level
+    new: bool = False  # сложность ещё не выбрана: показываем короткий тест
+
+
+class StudentCodeIn(BaseModel):
+    class_code: str = Field(min_length=1, max_length=32)
+    code: str = Field(min_length=1, max_length=16)
+
+
+class ClassInfoOut(BaseModel):
+    class_code: str
+    class_name: str
+    kind: Literal["codes", "demo", "password"]
+
+
+class RegisterIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    email: str = Field(min_length=5, max_length=120, pattern=r"^\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*$")
+    password: str = Field(min_length=8, max_length=128)
+
+
+class AccountLoginIn(BaseModel):
+    email: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class PasswordChangeIn(BaseModel):
+    old: str = Field(min_length=1, max_length=128)
+    new: str = Field(min_length=8, max_length=128)
+
+
+class ClassIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    level: Level = "A2"
+
+
+class NewClassIn(ClassIn):
+    students: list[str] = Field(default_factory=list, max_length=60)
+
+
+class NamesIn(BaseModel):
+    names: list[str] = Field(min_length=1, max_length=60)
+
+
+class LevelIn(BaseModel):
+    level: Level
+
+
+class RenameIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
 
 
 class TeacherLoginIn(BaseModel):
@@ -107,6 +156,7 @@ class Phrase(BaseModel):
     distractors: list[Distractor]
     native_chunks: list[NativeChunk]
     allow_time_front: bool = False  # «Yesterday I went…» тоже верно
+    sig: str = Field(default="", max_length=64)  # подпись сервера: проверяем только те фразы, что собрали сами
 
 
 class ConstructIn(BaseModel):
@@ -118,6 +168,9 @@ class ConstructOut(BaseModel):
     found: bool
     phrase: Phrase | None = None
     suggestions: list[str] = []
+    related: bool = False  # в предложенных мыслях есть слова ученика
+    care: bool = False  # тревожные слова: вместо задания показываем, к кому обратиться
+    unknown: list[str] = []  # слова, которых нет в словаре конструктора
     notice: str | None = None  # код для словаря строк, например llm_unavailable
 
 
@@ -143,12 +196,14 @@ class CheckOut(BaseModel):
     attempt_id: int
     sentence: str
     hint: Hint | None = None
+    xp: int = 0  # очки за эту сборку; за повтор той же фразы в тот же день — ноль
 
 
 class SpeechCheckIn(BaseModel):
     target: str = Field(min_length=1, max_length=300)
     spoken: str = Field(max_length=300)
     alternatives: list[str] = Field(default_factory=list, max_length=5)
+    typed: bool = False  # набрано на клавиатуре, а не распознано с голоса
     attempt_id: int | None = None
 
 
@@ -183,10 +238,11 @@ class CustomTopicIn(BaseModel):
 class TranslateIn(BaseModel):
     dialog_id: int
     text: str = Field(min_length=1, max_length=400)
+    lang: Literal["ru", "kk"] = "ru"
 
 
 class TranslateOut(BaseModel):
-    ru: str
+    text: str
     complete: bool
 
 
@@ -196,7 +252,7 @@ class TopicPreviewIn(BaseModel):
 
 class TopicPreviewOut(BaseModel):
     """Что получится из темы: диалог от ИИ, похожий готовый набор или общий разговор."""
-    source: Literal["llm", "pack", "generic"]
+    source: Literal["llm", "pack", "generic", "care"]
     pack: str | None = None
     title: str | None = None
     emoji: str | None = None
@@ -242,6 +298,7 @@ class DialogTurnOut(BaseModel):
     step_index: int
     step_goal: str | None
     done: bool
+    care: bool = False
 
 
 class DialogHintIn(BaseModel):
@@ -366,4 +423,5 @@ class StudentDetailOut(BaseModel):
     dialogs: int
     errors: int
     last_active: datetime | None
+    weeks: list[dict] = []  # работа и точность по неделям
     categories: list[StudentCategory]

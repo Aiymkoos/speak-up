@@ -1,0 +1,133 @@
+/* Вход, классы учителя, коды, «Главное», задания со сроком, переключатель языка. */
+
+.lang-switch {display:inline-flex;padding:3px;border-radius:999px;background:var(--surface-alt);border:1px solid var(--border)}
+.lang-switch__item {border:0;background:none;padding:6px 12px;min-height:32px;border-radius:999px;font-weight:800;font-size:14px;color:var(--muted);cursor:pointer}
+.lang-switch__item--on {background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgb(19 34 38 / .18)}
+
+/* --- вход --- */
+.login-intro__for {display:inline-block;padding:6px 14px;border-radius:999px;background:var(--mango-soft);color:#6b4900;font-weight:800;font-size:14px;margin-bottom:12px}
+.login__class {margin:-6px 0 12px;color:var(--success-dark);font-weight:700}
+.login__swap {margin-top:10px;width:100%;justify-content:center;text-align:center}
+.login .quick-demo {display:grid;gap:8px;text-align:left}
+.quick-demo__title {font-size:17px}
+.login .quick-demo__label {text-align:left;margin:0;text-transform:none;letter-spacing:0}
+.quick-demo__row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.quick-demo__row .button {white-space:nowrap}
+.benefits {list-style:none;margin:20px 0 0;padding:0;display:grid;gap:12px}
+.benefits li {display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center;font-size:17px;line-height:1.4}
+.benefits li > span:first-child {display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--accent-soft);font-size:22px}
+@media (max-width:420px) {.quick-demo__row {grid-template-columns:minmax(0,1fr)}}
+
+/* --- тест уровня --- */
+.level-test .card {padding:clamp(20px,4vw,32px);display:grid;gap:14px}
+.level-test h1 {font-size:clamp(24px,5vw,32px)}
+.level-test h2 {font-size:21px}
+.level-test__track {height:8px;border-radius:99px;background:var(--surface-alt);overflow:hidden}
+.level-test__track span {display:block;height:100%;border-radius:99px;background:var(--accent);transition:width .3s}
+.level-test__options {display:grid;gap:10px}
+.level-test__skip {display:block;margin:16px auto 0}
+
+/* --- классы --- */
+.class-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-bottom:20px}
+.class-tile {display:grid;gap:6px;text-align:left;cursor:pointer;margin:0;padding:20px}
+.class-tile b {font-size:24px}
+.class-tile__go {color:var(--accent);font-weight:800;margin-top:6px}
+.class-tile--new {place-content:center;min-height:132px;border:2px dashed var(--border);border-radius:var(--radius);background:none;font-weight:800;color:var(--accent)}
+.class-tile:hover {border-color:var(--accent)}
+.form-actions {display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}
+.new-class,.class-settings {max-width:640px}
+.class-settings summary {cursor:pointer;font-weight:800}
+.class-settings form {margin-top:14px}
+.link-button--danger {color:var(--danger-dark)}
+
+/* --- коды --- */
+.code {font-family:ui-monospace,'Cascadia Mono',Consolas,monospace;font-weight:700;letter-spacing:.12em;font-size:1.08em}
+.access {display:grid;grid-template-columns:176px minmax(0,1fr);gap:24px;align-items:center}
+.access .qr {width:176px;border:1px solid var(--border);border-radius:12px}
+.access ol {margin:8px 0 12px;padding-left:20px;line-height:1.8}
+.card__head {display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:8px}
+.roster {list-style:none;margin:0;padding:0}
+.roster__row {display:grid;grid-template-columns:minmax(140px,1.2fr) 110px minmax(0,2fr);gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
+.roster__name {display:grid}
+.roster__tools {display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:flex-end}
+.roster__tools .link-button {font-size:14px}
+.roster__edit {grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+.roster__edit .input {flex:1;min-width:180px}
+@media (max-width:640px) {
+  .access {grid-template-columns:minmax(0,1fr);justify-items:center}
+  .access__main {width:100%}
+  .roster__row {grid-template-columns:minmax(0,1fr) auto}
+  .roster__tools {grid-column:1/-1;justify-content:flex-start}
+}
+.board {position:fixed;inset:0;z-index:60;display:grid;justify-items:center;align-content:center;gap:10px;background:#fff;text-align:center;font-size:clamp(20px,3vw,32px);cursor:pointer}
+.board .qr {width:min(46vh,70vw)}
+.board .code {font-size:clamp(44px,9vw,110px);line-height:1}
+.board h2 {font-size:clamp(28px,4vw,48px)}
+
+.cards-print {display:none}
+@media print {
+  body.printing-cards .cards-print {display:grid;grid-template-columns:1fr 1fr;gap:0}
+  body.printing-cards .page .screen > header {display:none}
+  .login-card {display:grid;grid-template-columns:30mm 1fr;gap:4mm;align-items:center;padding:4mm;border:1px dashed #888;break-inside:avoid;font-size:11pt}
+  .login-card .qr {width:30mm}
+  .login-card > div {display:grid;gap:1mm}
+  .login-card__name {font-size:15pt}
+}
+
+/* --- «Главное» --- */
+.overview {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px;align-items:start}
+.overview .card {margin:0;padding:20px}
+.overview__help {grid-column:1/-1}
+.overview h2,.access h2,.card__head h2,.new-class h2 {font-size:21px;margin:0 0 10px}
+.help-list {list-style:none;margin:0;padding:0}
+.help-list li {display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
+.help-list li:first-child {border-top:0}
+.help-list__name {border:0;background:none;padding:6px 0;font-weight:800;color:var(--accent-dark);text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-width:110px;text-align:left}
+.help-list__why {flex:1;min-width:200px;display:grid;gap:2px}
+.weeks {list-style:none;margin:8px 0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:8px;align-items:end;text-align:center}
+.weeks__item {display:grid;justify-items:center;gap:3px;font-size:14px}
+.weeks__bar {width:min(44px,80%);border-radius:8px 8px 3px 3px;background:#9ccfca}
+.weeks__item--now .weeks__bar {background:var(--accent)}
+.weeks__value {color:var(--muted);font-variant-numeric:tabular-nums}
+.weeks small {color:var(--muted);font-size:12px}
+.growth {font-weight:800}
+.growth--up {color:var(--success-dark)}
+
+/* --- задания --- */
+.assign {display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.assign__who {margin:0 0 14px}
+.assign__who summary {cursor:pointer}
+.picks {display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.pick {border:1.5px solid var(--border);background:var(--surface);border-radius:999px;padding:7px 14px;font-weight:700;cursor:pointer}
+.pick--on {background:var(--accent);border-color:var(--accent);color:#fff}
+.handed {margin:10px 0}
+.handed ul {list-style:none;margin:6px 0 0;padding:0;max-width:420px}
+.handed li {display:flex;justify-content:space-between;gap:12px;padding:5px 0}
+.late {color:var(--danger-dark);font-weight:700}
+.unknown-word {background:var(--mango-soft);border-radius:6px;padding:1px 7px;margin:0 3px;font-weight:800;color:inherit}
+.speech-result__why {margin:4px 0 0;font-weight:700}
+
+/* --- режимы на главной --- */
+.page .screen--home .modes {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-bottom:24px}
+.page .screen--home .mode {display:grid;grid-template-columns:52px minmax(0,1fr);gap:14px;align-items:start;justify-content:stretch;min-height:0;padding:18px;border-radius:20px;text-align:left}
+.mode__icon {display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:var(--accent-soft);font-size:26px}
+.mode__body {display:grid;gap:4px}
+.page .screen--home .mode__title {font-size:19px;margin:0}
+.page .screen--home .mode__text {font-size:15px;line-height:1.4;margin:0}
+.page .screen--home .mode__time {font-size:13px;margin-top:2px}
+.page .weeks,.page .roster {font-variant-numeric:tabular-nums}
+.page .journey__track {background:#e6e4f7}
+.page .screen--home .hero-card.today {padding:clamp(20px,3vw,34px)}
+.page .hero-card.today .greeting {margin:6px 0 18px}
+.league__row:not(:has(.league__place)) {grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name score" "meta score"}
+
+/* Поддержка: спокойная карточка с крупными номерами */
+.care { display: grid; gap: 12px; margin-top: 16px; }
+.care h2, .care p { margin: 0; }
+.care__lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.care__lines li { display: flex; align-items: center; gap: 14px; }
+.care__lines a { flex: none; min-width: 72px; padding: 10px 14px; border-radius: 12px; border: 2px solid currentColor; text-align: center; font-weight: 800; font-size: 1.2rem; color: inherit; text-decoration: none; }
+
+.notice--stack { display: block; }
+.notice--stack p { margin: 0; }
+.notice--stack p + p { margin-top: 6px; }

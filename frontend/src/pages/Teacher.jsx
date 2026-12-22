@@ -4,6 +4,9 @@ import Report from '../components/Report.jsx'
 import { League } from '../components/Progress.jsx'
 import { PlanPicker } from '../components/Lesson.jsx'
 import Screen from '../components/Screen.jsx'
+import Access from '../components/Access.jsx'
+import LangSwitch from '../components/LangSwitch.jsx'
+import Overview, { Weeks } from '../components/Overview.jsx'
 import { api, teacherHeaders } from '../api.js'
 import { tabStorage } from '../session.js'
 import { errorText, t } from '../strings.js'
@@ -20,7 +23,7 @@ function CountUp({ value }) {
     const begin = from.current
     let frame
     const tick = (now) => {
-      const p = Math.min((now - start) / 700, 1)
+      const p = Math.min(Math.max(now - start, 0) / 700, 1)
       setShown(Math.round(begin + (value - begin) * (1 - (1 - p) ** 3)))
       if (p < 1) frame = requestAnimationFrame(tick)
       else from.current = value
@@ -31,7 +34,7 @@ function CountUp({ value }) {
   return shown
 }
 
-function StudentCard({ teacher, studentId, onClose }) {
+function StudentCard({ teacher, studentId, onClose, onAssign }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -63,6 +66,8 @@ function StudentCard({ teacher, studentId, onClose }) {
               <span><b>{data.dialogs}</b> {plural(data.dialogs, ['диалог', 'диалога', 'диалогов'])}</span>
               <span><b>{data.errors}</b> {plural(data.errors, ['ошибка', 'ошибки', 'ошибок'])}</span>
             </div>
+            <h3 className="section-title">По неделям</h3>
+            <Weeks weeks={data.weeks} />
             <h3 className="section-title">{t('teacher.frequent')}</h3>
             {data.categories.length === 0 && <p className="muted">{t('teacher.noErrors')}</p>}
             {data.categories.map((c) => (
@@ -70,6 +75,7 @@ function StudentCard({ teacher, studentId, onClose }) {
                 <div className="card-error__head">
                   <span className={`tag tag--${c.category}`}>{t(`errors.${c.category}`)}</span>
                   <b>× {c.count}</b>
+                  <button type="button" className="button button--small" onClick={() => onAssign(c.category)}>Дать задание</button>
                 </div>
                 {c.examples.map((e, i) => (
                   <div key={i} className="card-error__example">
@@ -127,16 +133,24 @@ function ExerciseSheet({ sheet, className, onClose }) {
 }
 
 const TABS = [
-  { id: 'class', icon: '👥', label: 'Класс' },
-  { id: 'lesson', icon: '📘', label: 'Тема урока' },
+  { id: 'main', icon: '🎯', label: 'Главное' },
+  { id: 'class', icon: '👥', label: 'Ученики' },
   { id: 'homework', icon: '📝', label: 'Задания' },
+  { id: 'lesson', icon: '📘', label: 'Тема урока' },
   { id: 'report', icon: '📊', label: 'Отчёт' },
   { id: 'league', icon: '🏆', label: 'Лига' },
+  { id: 'access', icon: '🔑', label: 'Коды и список', own: true },
 ]
-const TAB_KEY = 'speakup.teacherTab'
+export const TAB_KEY = 'speakup.teacherTab'
 
-export default function Teacher({ teacher, onLogout }) {
-  const [tab, setTab] = useState(() => tabStorage.getItem(TAB_KEY) || 'class')
+export default function Teacher({ teacher, onLogout, onClasses, onRenamed }) {
+  const own = Boolean(teacher.account)
+  const tabs = TABS.filter((item) => own || !item.own)
+  const [tab, setTab] = useState(() => {
+    const saved = tabStorage.getItem(TAB_KEY)
+    return tabs.some((item) => item.id === saved) ? saved : 'main'
+  })
+  const [plan, setPlan] = useState(null)
   const openTab = (id) => { setTab(id); tabStorage.setItem(TAB_KEY, id) }
   const [stats, setStats] = useState(null)
   const [error, setError] = useState('')
@@ -191,14 +205,17 @@ export default function Teacher({ teacher, onLogout }) {
     }
   }
 
-  const logout = (
-    <button type="button" className="link-button" onClick={onLogout}>
-      {t('common.logout')}
-    </button>
+  const actions = (
+    <>
+      <LangSwitch />
+      {onClasses && <button type="button" className="link-button" onClick={onClasses}>Мои классы</button>}
+      <button type="button" className="link-button" onClick={onLogout}>{t('common.logout')}</button>
+    </>
   )
+  const assign = (value) => { setPlan(value); openTab('homework') }
 
   return (
-    <Screen title={`${t('teacher.title')} · ${teacher.class_name}`} actions={logout} wide>
+    <Screen title={own ? teacher.class_name : `Демо-класс ${teacher.class_name}`} back={null} actions={actions} wide>
       {error && (
         <div className="notice notice--error">
           <span>{error}</span>
@@ -209,10 +226,13 @@ export default function Teacher({ teacher, onLogout }) {
 
       {stats && (
         <>
-          <p className="live no-print"><span className="live__dot" />{t('teacher.live')}</p>
-
+          {!own && (
+            <p className="notice notice--info no-print">
+              <span>Это демо: ученики выдуманы, а список менять нельзя. Чтобы завести свой класс, выйдите и зарегистрируйтесь.</span>
+            </p>
+          )}
           <nav className="teacher-tabs no-print" role="tablist" aria-label="Разделы панели">
-            {TABS.map((item) => (
+            {tabs.map((item) => (
               <button key={item.id} type="button" role="tab" aria-selected={tab === item.id}
                 className={tab === item.id ? 'teacher-tabs__item teacher-tabs__item--active' : 'teacher-tabs__item'}
                 onClick={() => openTab(item.id)}>
@@ -221,6 +241,8 @@ export default function Teacher({ teacher, onLogout }) {
             ))}
           </nav>
 
+          {tab === 'main' && <Overview teacher={teacher} onStudent={setCard} onAssign={assign} onAccess={own ? () => openTab('access') : null} />}
+          {tab === 'access' && <Access teacher={teacher} onChange={load} onRenamed={onRenamed} onClassGone={onClasses} />}
           {tab === 'class' && (
             <>
               <div className="tiles no-print">
@@ -249,7 +271,7 @@ export default function Teacher({ teacher, onLogout }) {
                     <tbody>
                       {stats.students.map((s) => (
                         <tr key={s.id} className="row-link" onClick={() => setCard(s.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setCard(s.id)} title={t('teacher.openCard')}>
-                          <td><span className="name-dot">{s.name.charAt(0)}</span>{s.name}<span className="row-link__go">Открыть →</span></td>
+                          <td><span className="name-dot" translate="no">{s.name.charAt(0)}</span><span translate="no">{s.name}</span><span className="row-link__go">Открыть →</span></td>
                           <td className="num">{s.phrases}</td>
                           <td className="num">{s.dialogs}</td>
                           <td className="num">{s.errors}</td>
@@ -300,13 +322,13 @@ export default function Teacher({ teacher, onLogout }) {
             </>
           )}
           {tab === 'lesson' && <PlanPicker teacher={teacher} />}
-          {tab === 'homework' && <Assign teacher={teacher} stats={stats} />}
+          {tab === 'homework' && <Assign key={JSON.stringify(plan)} teacher={teacher} stats={stats} plan={plan} onStudent={setCard} />}
           {tab === 'report' && <Report teacher={teacher} />}
           {tab === 'league' && <League teacher={teacher} />}
         </>
       )}
 
-      {card && <StudentCard teacher={teacher} studentId={card} onClose={() => setCard(null)} />}
+      {card && <StudentCard teacher={teacher} studentId={card} onClose={() => setCard(null)} onAssign={(category) => { setCard(null); assign({ category, ids: [card] }) }} />}
     </Screen>
   )
 }

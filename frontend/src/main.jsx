@@ -8,6 +8,7 @@ import './wow.css'
 import './studio.css'
 import './voice.css'
 import './features.css'
+import './classes.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

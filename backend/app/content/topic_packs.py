@@ -7,7 +7,7 @@
 """
 
 ANY_ANSWER = r"[a-z']+ [a-z']+"  # хотя бы два английских слова
-YES_NO = r"yes|no|yeah|sure|of course|not really|maybe|i do|i don't|i like|i love"
+YES_NO = r"yes|no|yeah|sure|of course|not really|maybe|i do|i don't|i'd love|i would love|i(?: really)? (?:like|love) (?!it because)\w+"
 
 PACKS: dict[str, dict] = {
     "games": {
@@ -179,7 +179,7 @@ PACKS: dict[str, dict] = {
             {
                 "ai": "What does it like to do?",
                 "goal": "Расскажи, что любит делать питомец",
-                "check": [r"likes?|loves?|sleeps?|plays?|eats?|runs?|jumps?|walks?|sings?|swims?"],
+                "check": [r"^(?!(?:i|my name)\b(?!.* (?:he|she|him|her)\b)).*\b(?:likes?|loves?|sleep\w*|play\w*|eat\w*|run\w*|jump\w*|walk\w*|sing\w*|swim\w*)"],
                 "samples": ["It likes to sleep on my bed.", "He loves playing with a ball."],
                 "start": "It likes…",
                 "template": "It likes to ___.",
@@ -230,7 +230,7 @@ PACKS: dict[str, dict] = {
             {
                 "ai": "Who cooks it in your family?",
                 "goal": "Скажи, кто готовит это блюдо",
-                "check": [r"mother|mom|mum|father|dad|grandma|granny|grandmother|sister|brother|i cook|me|my|cooks?|makes?"],
+                "check": [r"mother|mom|mum|father|dad|grandma|granny|grandmother|grandfather|grandpa|aunt|uncle|sister|brother|i cook|i do|me|nobody|cooks?|makes?"],
                 "samples": ["My grandmother cooks it.", "My mum makes it on Sundays."],
                 "start": "My grandmother…",
                 "template": "My ___ cooks it.",
@@ -422,7 +422,7 @@ PACKS: dict[str, dict] = {
             {
                 "ai": "What is it about?",
                 "goal": "Коротко расскажи, о чём он",
-                "check": [r"about|is|boy|girl|hero|magic|friends?|school|war|animals?|it's|they|he|she"],
+                "check": [r"about|boy|girl|hero|magic|friends?|school|war|animals?|story|people|family|adventures?|they|he|she"],
                 "samples": ["It is about a boy who can do magic.", "It's about friends and adventures."],
                 "start": "It is about…",
                 "template": "It is about a ___.",

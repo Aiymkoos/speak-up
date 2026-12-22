@@ -10,6 +10,9 @@ from dataclasses import dataclass
 
 TOKEN_RE = re.compile(r"[A-Za-z]+(?:['-][A-Za-z]+)*|\d+|[^\sA-Za-z\d]")
 MAX_ERRORS = 2
+# Дни, месяцы, языки и города пишем с большой буквы и в исправленной фразе.
+PROPER_RE = re.compile(r"\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|april|june|july|august|"
+                       r"september|october|november|december|english|russian|kazakh|kazakhstan|almaty|astana|shymkent|london)\b")
 
 
 @dataclass
@@ -29,6 +32,7 @@ def detokenize(tokens: list[str]) -> str:
             out += " "
         out += token
     out = re.sub(r"\bi\b", "I", out)
+    out = PROPER_RE.sub(lambda m: m[0].capitalize(), out)
     return out[:1].upper() + out[1:]
 
 
@@ -84,6 +88,18 @@ COUNTABLE = {
 } | PLACES
 ARTICLE_TRIGGERS = {"have", "has", "want", "need", "buy", "take", "order", "get", "see", "is", "am", "are",
                     "was", "i'm", "it's", "he's", "she's", "for", "with", "to", "at", "in", "find"}
+ADJECTIVES = {"big", "small", "good", "bad", "new", "old", "nice", "beautiful", "interesting", "great", "young", "little",
+              "large", "cool", "famous", "kind", "smart", "tall", "funny", "long", "short", "difficult", "easy"}
+# После прилагательного эти слова в единственном числе не бывают без артикля: it is a big city.
+THINGS = {"city", "town", "village", "girl", "boy", "game", "school", "film", "movie", "song", "house", "car", "country", "family",
+          "friend", "day", "place", "story", "job", "player", "singer", "team", "lesson", "idea", "man", "woman"} | COUNTABLE
+# «Когда тренировка?» — речь о конкретной, нужен the.
+KNOWN_EVENTS = {"training", "station", "concert", "cinema", "toilet", "library", "film", "party", "match", "museum", "airport",
+                "bank", "hospital", "supermarket", "shop"}
+CAUSES = {"bus", "train", "traffic", "rain", "snow", "weather", "car", "alarm"}
+# Слова на -ing, которые не форма глагола.
+NOT_ING = {"morning", "evening", "thing", "nothing", "something", "anything", "everything", "king", "ring", "bring", "sing", "string",
+           "spring", "during", "interesting", "boring", "wing", "swing", "ping", "building", "exciting", "amazing"}
 WEEKDAYS = {"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
 
 
@@ -115,6 +131,15 @@ def _base_form(verb: str) -> str:
     return verb
 
 
+def _from_ing(verb: str) -> str:
+    stem = verb[:-3]
+    if stem[-1:] == stem[-2:-1] and stem[-1:] in "mnptg":  # swimming, running
+        return stem[:-1]
+    if stem in {"liv", "danc", "writ", "rid", "tak", "mak", "com", "hav", "us", "driv", "lov", "practis", "practic", "smil", "clos"}:
+        return stem + "e"
+    return stem
+
+
 # ---------- правила ----------
 
 
@@ -141,6 +166,8 @@ def literal_translation(tokens: list[str]):
         if low[i] == "make" and (low[i + 1] == "homework" or (i + 2 < len(low) and low[i + 2] == "homework")):
             return tokens[:i] + ["do"] + tokens[i + 1:], Found(
                 "literal_translation", "С homework говорят do, а не make: do my homework.")
+    if len(low) >= 3 and low[0] in ("i", "me") and low[1] == "name":
+        return ["My"] + tokens[1:], Found("literal_translation", "«Моё имя» — my name: My name is … Слово I значит «я».")
     for i in range(len(low) - 3):
         if low[i: i + 4] == ["how", "is", "your", "name"]:
             return tokens[:i] + ["what"] + tokens[i + 1:], Found(
@@ -205,6 +232,18 @@ def missing_be(tokens: list[str]):
                 return new, Found("missing_be",
                                   f"Не хватает «{be}». Между «{tokens[i]}» и тем, какой ты или где ты, "
                                   "нужна связка to be. В русском и казахском её нет, поэтому её легко пропустить.")
+    # I playing football every day -> I play…; I playing now -> I am playing…
+    for i, word in enumerate(low[:-1]):
+        verb = low[i + 1]
+        if word in BE_FOR and _is_subject_position(low, i) and verb.endswith("ing") and len(verb) > 4 and verb not in NOT_ING:
+            if set(low) & {"every", "always", "usually", "often", "sometimes", "never"}:
+                base = _from_ing(verb)
+                form = _s_form(base) if word in THIRD else base
+                return tokens[: i + 1] + [form] + tokens[i + 2:], Found(
+                    "tense", f"Это происходит регулярно, поэтому простая форма: {tokens[i]} {form}, а не {tokens[i]} {verb}.")
+            be = BE_FOR[word]
+            return tokens[: i + 1] + [be] + tokens[i + 1:], Found(
+                "missing_be", f"С глаголом на -ing нужна связка: {tokens[i]} {be} {verb}.")
     for i in range(len(low) - 2):
         if low[i] in POSSESSIVES and low[i + 1] in FAMILY and _is_subject_position(low, i):
             nxt = low[i + 2]
@@ -324,6 +363,24 @@ def articles(tokens: list[str]):
             article = "an" if word[0] in "aeiou" else "a"
             why = f"Один предмет, о котором говоришь впервые, — {article} {word}. В русском и казахском артиклей нет."
         return tokens[:i] + [article] + tokens[i:], Found("articles", why)
+    for i in range(1, len(low) - 1):
+        # It is big city -> It is a big city
+        if low[i] in ADJECTIVES and low[i + 1] in THINGS and low[i - 1] in {
+                "is", "am", "was", "it's", "he's", "she's", "i'm", "have", "has", "had", "want", "very"}:
+            at = i - 1 if low[i - 1] == "very" else i
+            if at == 0 or low[at - 1] in {"a", "an", "the", "are", "were"} | POSSESSIVES:
+                continue
+            article = "an" if low[at][0] in "aeiou" else "a"
+            return tokens[:at] + [article] + tokens[at:], Found(
+                "articles", f"Перед предметом в единственном числе нужен артикль: {article} {' '.join(low[at: i + 2])}.")
+    for i in range(len(low) - 2):
+        if low[i] in ("when", "where") and low[i + 1] == "is" and low[i + 2] in KNOWN_EVENTS:
+            return tokens[: i + 2] + ["the"] + tokens[i + 2:], Found(
+                "articles", f"Вы оба знаете, о чём речь, поэтому the: {low[i]} is the {low[i + 2]}.")
+    for i in range(len(low) - 1):
+        if low[i] == "because" and low[i + 1] in CAUSES and (i + 2 == len(low) or not low[i + 2].isalpha()):
+            return tokens[: i + 1] + ["of", "the"] + tokens[i + 1:], Found(
+                "prepositions", f"«Из-за чего-то» — because of: because of the {low[i + 1]}.")
     for i in range(len(low) - 1):
         if low[i] == "a" and low[i + 1][:1] in "aeio" and low[i + 1].isalpha():
             return tokens[:i] + ["an"] + tokens[i + 1:], Found(

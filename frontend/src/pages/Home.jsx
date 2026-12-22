@@ -3,6 +3,7 @@ import { Study } from '../components/Practice.jsx'
 import { api } from '../api.js'
 import { errorText, t } from '../strings.js'
 import { go } from '../router.js'
+import LangSwitch from '../components/LangSwitch.jsx'
 import { plural } from '../format.js'
 import { League, ProgressPanel } from '../components/Progress.jsx'
 import { LessonCard, startLessonDialog, useLessonUnit } from '../components/Lesson.jsx'
@@ -11,6 +12,14 @@ const LEVELS = [
   { id: 'A1', label: 'Легко', desc: 'Короткие фразы о себе, школе и покупках' },
   { id: 'A2', label: 'Средне', desc: 'Диалоги в кафе, в поездке и в городе' },
   { id: 'B1', label: 'Сложно', desc: 'Прошедшее время, своё мнение, живой разговор' },
+]
+
+const MODES = [
+  { path: '/construct', icon: '🧩', title: 'Мысль → фраза', time: '2–3 минуты', text: 'Напиши мысль по-казахски или по-русски и собери её по-английски из блоков' },
+  { path: '/dialog', icon: '💬', title: 'Разговор', time: '5 минут', text: 'Поговори с персонажем в кафе, в поездке, в школе. Подсказки рядом' },
+  { path: '/rapid', icon: '⚡', title: 'Быстрый ответ', time: '2 минуты', text: 'Собеседник говорит реплику, а у тебя несколько секунд, чтобы начать отвечать' },
+  { path: '/pair', icon: '🤝', title: 'Диалог в паре', time: '5 минут', text: 'Создай пару, дай код однокласснику и говорите по ролям' },
+  { path: '/sounds', icon: '🎙️', title: 'Звуки и ударение', time: '3 минуты', text: 'Скажи фразу и посмотри разбор по словам: th, w и v, ударение' },
 ]
 
 // Первый экран: что сделать сегодня и одна главная кнопка.
@@ -32,7 +41,7 @@ function TodayPlan({ student, unit, sets, onSessionLost }) {
   const goalDialogs = today?.goal.dialogs ?? 1
   const phrases = Math.min(today?.phrases ?? 0, goalPhrases)
   const dialogs = Math.min(today?.dialogs ?? 0, goalDialogs)
-  const homework = sets.filter((s) => s.correct == null)
+  const homework = sets.filter((s) => s.correct == null && !s.personal)
 
   const openDialog = async () => {
     if (!unit) return go('/dialog')
@@ -46,7 +55,7 @@ function TodayPlan({ student, unit, sets, onSessionLost }) {
     }
   }
   const openHomework = () => {
-    const box = document.querySelector('.work details')
+    const box = document.querySelector('.work [data-from="teacher"]')
     if (box) { box.open = true; box.scrollIntoView({ behavior: 'smooth', block: 'center' }) }
   }
 
@@ -73,7 +82,7 @@ function TodayPlan({ student, unit, sets, onSessionLost }) {
     <section className="hero-card today">
       <div className="hero-card__main">
         <span className="hero-card__kicker">ТВОЙ ПЛАН НА СЕГОДНЯ</span>
-        <h1 className="greeting">Привет, {student.name}!</h1>
+        <h1 className="greeting">Привет, <span translate="no">{student.name}</span>!</h1>
         <ol className="today__list">
           {items.map((item, i) => (
             <li key={item.id} className={item.done ? 'today__item today__item--done' : item === next ? 'today__item today__item--next' : 'today__item'}>
@@ -124,9 +133,10 @@ export default function Home({ student, onLevel, onLogout, onSessionLost }) {
         <div className="brand brand--small">
           <span className="wordmark-badge wordmark-badge--sm">SU</span>
           <span className="brand__name">{t('app.name')}</span>
-          <span className="class-pill">{student.class_name}</span><span className="voice-name">{student.name}</span>
+          <span className="class-pill" translate="no">{student.class_name}</span>
         </div>
         <div className="topbar__actions">
+          <LangSwitch />
           <button type="button" className="link-button link-button--muted" onClick={onLogout}>
             {t('common.logout')}
           </button>
@@ -137,87 +147,25 @@ export default function Home({ student, onLevel, onLogout, onSessionLost }) {
         <TodayPlan student={student} unit={unit} sets={data?.sets || []} onSessionLost={onSessionLost} />
 
         <Study sets={data?.sets || []} onFinish={(result) => setData((prev) => ({ ...prev, sets: prev.sets.map((s) => (s.id === result.id ? result : s)) }))} />
-        <LessonCard unit={unit} />
 
         <div className="section-bar">
           <h2 className="section-bar__title">Все режимы</h2>
         </div>
 
         <nav className="modes" aria-label="Режимы практики">
-          <button type="button" className="mode mode--construct" onClick={() => go('/construct')}>
-            <div className="mode__top">
-              <span className="mode__pill">КОНСТРУКТОР</span>
-              <span className="mode__time">2–3 мин</span>
-            </div>
-            <h3 className="mode__title">{t('modes.construct.title')}</h3>
-            <p className="mode__text">{t('modes.construct.text')}</p>
-            <div className="mode__preview" aria-hidden="true">
-              <span className="mini-chip mini-chip--blue">I</span>
-              <span className="mini-chip mini-chip--coral">went</span>
-              <span className="mini-chip mini-chip--teal">to the shop</span>
-              <span className="mini-chip mini-chip--mango">yesterday</span>
-            </div>
-            <span className="mode__cta">Собрать фразу →</span>
-          </button>
-
-          <button type="button" className="mode mode--dialog" onClick={() => go('/dialog')}>
-            <div className="mode__top">
-              <span className="mode__pill">РАЗГОВОР</span>
-              <span className="mode__time">5 мин</span>
-            </div>
-            <h3 className="mode__title">{t('modes.dialog.title')}</h3>
-            <p className="mode__text">{t('modes.dialog.text')}</p>
-            <div className="mode__preview mode__preview--chat" aria-hidden="true">
-              <span className="mini-bubble mini-bubble--ai">Hi! What would you like to eat?</span>
-              <span className="mini-bubble mini-bubble--me">I&apos;d like a cheeseburger, please!</span>
-            </div>
-            <span className="mode__cta">Выбрать разговор →</span>
-          </button>
-
-          <button type="button" className="mode mode--rapid" onClick={() => go('/rapid')}>
-            <div className="mode__top">
-              <span className="mode__pill">НА СКОРОСТЬ</span>
-              <span className="mode__time">8 реплик · 2 мин</span>
-            </div>
-            <h3 className="mode__title">Быстрый ответ</h3>
-            <p className="mode__text">Собеседник говорит реплику, а у тебя несколько секунд, чтобы начать отвечать. Учит отвечать без перевода в голове</p>
-            <div className="mode__preview mode__preview--rapid" aria-hidden="true">
-              <span className="mini-bubble mini-bubble--ai">Where are you from?</span>
-              <span className="rapid-chip">⏱ 6 с</span>
-            </div>
-            <span className="mode__cta">Начать быстрый ответ →</span>
-          </button>
-
-          <button type="button" className="mode mode--pair" onClick={() => go('/pair')}>
-            <div className="mode__top">
-              <span className="mode__pill">С ОДНОКЛАССНИКОМ</span>
-              <span className="mode__time">8 реплик · 5 мин</span>
-            </div>
-            <h3 className="mode__title">Диалог в паре</h3>
-            <p className="mode__text">Один создаёт пару и получает код, второй вводит этот код. Говорите по ролям по очереди, модератор подскажет и разберёт ошибки</p>
-            <div className="mode__preview mode__preview--chat" aria-hidden="true">
-              <span className="mini-bubble mini-bubble--ai">Can I help you?</span>
-              <span className="mini-bubble mini-bubble--me">I&apos;m looking for a T-shirt.</span>
-            </div>
-            <span className="mode__cta">Начать в паре →</span>
-          </button>
-
-          <button type="button" className="mode mode--sounds" onClick={() => go('/sounds')}>
-            <div className="mode__top">
-              <span className="mode__pill">ПРОИЗНОШЕНИЕ</span>
-              <span className="mode__time">3 мин</span>
-            </div>
-            <h3 className="mode__title">Звуки и ударение</h3>
-            <p className="mode__text">Th, w и v, долгий и короткий i, ударение в длинных словах. Скажи фразу и посмотри разбор по словам</p>
-            <div className="mode__preview" aria-hidden="true">
-              <span className="mini-chip mini-chip--blue">com</span>
-              <span className="mini-chip mini-chip--coral">PU</span>
-              <span className="mini-chip mini-chip--teal">ter</span>
-            </div>
-            <span className="mode__cta">Тренировать звуки →</span>
-          </button>
+          {MODES.map((mode) => (
+            <button key={mode.path} type="button" className="mode" onClick={() => go(mode.path)}>
+              <span className="mode__icon" aria-hidden="true">{mode.icon}</span>
+              <span className="mode__body">
+                <span className="mode__title">{mode.title}</span>
+                <span className="mode__text">{mode.text}</span>
+                <span className="mode__time">{mode.time}</span>
+              </span>
+            </button>
+          ))}
         </nav>
 
+        <LessonCard unit={unit} />
         <ProgressPanel onLogout={onSessionLost} />
         <League />
 

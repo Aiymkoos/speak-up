@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from .. import activity
 from ..db import get_db
-from ..models import Classroom, Student
+from ..models import Classroom, ClassOwner, Student, StudentLevel
+from ..schemas import LevelIn
 from .auth import check_teacher, current_student
 from .teacher import ClassHeader, PinHeader
 
@@ -120,13 +121,25 @@ def my_progress(student: Student = Depends(current_student), db: Session = Depen
     return student_progress(db, student)
 
 
+@router.post("/progress/level")
+def set_level(body: LevelIn, student: Student = Depends(current_student), db: Session = Depends(get_db)) -> dict:
+    db.merge(StudentLevel(student_id=student.id, level=body.level))
+    db.commit()
+    return dict(level=body.level)
+
+
 def league(db: Session, room: Classroom, show_names: bool = True) -> dict:
-    """Лига недели: все классы в базе. Место — по очкам на одного ученика, чтобы маленький класс не проигрывал большому."""
+    """Лига недели: классы одного учителя (у демо-классов — демо-классы). Место — по очкам на одного ученика, чтобы маленький класс не проигрывал большому."""
     today = activity.today()
     monday = activity.week_start(today)
     since = activity.day_start_utc(monday)
-    classes = db.scalars(select(Classroom).order_by(Classroom.name)).all()
-    students = db.execute(select(Student.id, Student.classroom_id, Student.name)).all()
+    # Чужие классы не показываем: их названия и активность другого учителя не касаются.
+    owner_row = db.get(ClassOwner, room.id)
+    owned = select(ClassOwner.classroom_id)
+    same = Classroom.id.in_(owned.where(ClassOwner.teacher_id == owner_row.teacher_id)) if owner_row else Classroom.id.not_in(owned)
+    classes = db.scalars(select(Classroom).where(same).order_by(Classroom.name)).all()
+    students = db.execute(select(Student.id, Student.classroom_id, Student.name)
+                          .where(Student.classroom_id.in_([c.id for c in classes]))).all()
     members: dict[int, list[int]] = defaultdict(list)
     names = {}
     for sid, cid, name in students:
@@ -161,8 +174,9 @@ def league(db: Session, room: Classroom, show_names: bool = True) -> dict:
             phrases=row["phrases"], dialogs=row["dialogs"], rapid=row["rapid"],
         ))
     table.sort(key=lambda r: (r["xp_per_student"], r["xp"]), reverse=True)
-    for place, row in enumerate(table, 1):
-        row["place"] = place
+    for i, row in enumerate(table):  # при равном счёте место общее
+        tie = i and round(table[i - 1]["xp_per_student"]) == round(row["xp_per_student"])
+        row["place"] = table[i - 1]["place"] if tie else i + 1
     mine = next((r for r in table if r["mine"]), None)
     target = CHALLENGE_PER_STUDENT * len(members[room.id])
     top = sorted(members[room.id], key=lambda sid: per_student.get(sid, 0), reverse=True)[:5]

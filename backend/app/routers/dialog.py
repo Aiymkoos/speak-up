@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from .. import dialog as logic
 from .. import ephemeral
+from ..care import needs_care
 from .. import topics
 from .. import translate as translator
 from ..config import settings
@@ -73,7 +74,9 @@ def _save_errors(db: Session, dialog: Dialog, errors: list[ErrorItem]) -> None:
             select(ErrorRecord.id).where(
                 ErrorRecord.dialog_id == dialog.id,
                 ErrorRecord.category == error.category,
-                ErrorRecord.student_text == error.student_text,
+                # Несколько неудачных ответов на одну реплику — одна ошибка «не по ситуации».
+                ErrorRecord.corrected == error.corrected if error.category == "context"
+                else ErrorRecord.student_text == error.student_text,
             )
         )
         if not exists:
@@ -109,6 +112,8 @@ def create_custom(db: Session, student: Student, topic: str, level: str, pack_ke
 @router.post("/custom/preview", response_model=TopicPreviewOut)
 def custom_preview(body: TopicPreviewIn, user: Student = Depends(current_student)) -> TopicPreviewOut:
     """Показать заранее, что получится из темы, чтобы не подменять её молча."""
+    if needs_care(body.topic):
+        return TopicPreviewOut(source="care")
     if not settings.llm_mock:
         return TopicPreviewOut(source="llm")
     key = topics.pick_pack(body.topic)
@@ -165,6 +170,10 @@ def turn(body: DialogTurnIn, user: Student = Depends(current_student), db: Sessi
     steps = scenario["steps"]
     if dialog.completed or body.step_index >= len(steps):
         raise HTTPException(400, detail="dialog_finished")
+
+    if needs_care(body.student_text):
+        return DialogTurnOut(reply="I am worried about you. Please talk to an adult you trust.", fits=False, errors=[],
+                             step_index=body.step_index, step_goal=steps[body.step_index]["goal"], done=False, care=True)
 
     result = logic.evaluate_turn(scenario, body.step_index, body.student_text, body.level, body.history, student.name)
 
@@ -266,10 +275,10 @@ def review(body: DialogReviewIn, user: Student = Depends(current_student), db: S
 
 @router.post("/translate", response_model=TranslateOut)
 def translate(body: TranslateIn, user: Student = Depends(current_student), db: Session = Depends(get_db)) -> TranslateOut:
-    """Перевод реплики персонажа на русский."""
+    """Перевод реплики персонажа на язык интерфейса."""
     dialog, student, scenario = _dialog(db, body.dialog_id, user)
     if student.id != user.id:
         raise HTTPException(404, detail="dialog_not_found")
     city = topics.city_for(scenario.get("topic", "")) if scenario.get("topic") else None
-    ru, complete = translator.translate(body.text, student.name, city)
-    return TranslateOut(ru=ru, complete=complete)
+    text, complete = translator.translate(body.text, logic.english_name(student.name), city, body.lang)
+    return TranslateOut(text=text, complete=complete)

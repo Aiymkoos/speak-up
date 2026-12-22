@@ -27,11 +27,11 @@ export default function SpeakPanel({ target, attemptId, onResult }) {
   useEffect(() => () => session.current?.cancel(), [])
   useEffect(() => { setResult(null); setSounds(null); setError('') }, [target])
 
-  const checkWords = async (alternatives) => {
+  const checkWords = async (alternatives, isTyped = false) => {
     if (!alternatives?.length) return null
     const response = await api('/api/check-sentence', {
       method: 'POST',
-      body: { target, spoken: alternatives[0], alternatives: alternatives.slice(1), attempt_id: attemptId },
+      body: { target, spoken: alternatives[0], alternatives: alternatives.slice(1), attempt_id: attemptId, typed: isTyped },
     })
     setResult(response)
     onResult?.(response)
@@ -108,7 +108,7 @@ export default function SpeakPanel({ target, attemptId, onResult }) {
     setError('')
     setSounds(null)
     try {
-      await checkWords([typed.trim()])
+      await checkWords([typed.trim()], true)
     } catch (err) {
       setError(errorText(err.code))
     } finally {
@@ -185,7 +185,8 @@ export default function SpeakPanel({ target, attemptId, onResult }) {
           )}
           <div>
             <p className="speech-result__title">{t(`speech.${result.feedback}`)}</p>
-            {result.feedback === 'almost' && (
+            {result.errors?.map((item) => <p key={item.explanation_native} className="speech-result__why">{item.explanation_native}</p>)}
+            {result.feedback === 'almost' && !result.errors?.length && (
               <p className="speech-result__words">
                 {result.missing_words.map((word) => (
                   <span key={word} className="missing-word">{word}</span>

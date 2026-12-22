@@ -1,4 +1,4 @@
-// Упрощённый вход для хакатона: данные сессии лежат в localStorage браузера.
+// Сессия лежит в localStorage браузера: токен, имя и класс. Паролей и кодов здесь нет.
 const STUDENT_KEY = 'speakup.student'
 const TEACHER_KEY = 'speakup.teacher'
 
@@ -25,6 +25,20 @@ function safeStorage(name) {
 }
 const local = safeStorage('localStorage')
 export const tabStorage = safeStorage('sessionStorage')
+
+// Начатая работа (фраза, диалог, тест) переживает перезагрузку страницы. Живёт в этой вкладке и только для этого ученика.
+const draftKey = (page) => `speakup.draft.${page}`
+const ownerOf = (student) => `${student.class_code}.${student.student_id}`
+export function loadDraft(page, student) {
+  try {
+    const draft = JSON.parse(tabStorage.getItem(draftKey(page)))
+    return draft?.owner === ownerOf(student) ? draft.data : null
+  } catch {
+    return null
+  }
+}
+export const saveDraft = (page, student, data) => tabStorage.setItem(draftKey(page), JSON.stringify({ owner: ownerOf(student), data }))
+export const clearDraft = (page) => tabStorage.removeItem(draftKey(page))
 
 function load(key) {
   try {

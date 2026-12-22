@@ -5,6 +5,7 @@
 """
 
 TRANSLATIONS: dict[str, str] = {
+    "I am worried about you. Please talk to an adult you trust.": "Я за тебя беспокоюсь. Пожалуйста, поговори со взрослым, которому доверяешь.",
     # Знакомство
     "Hi! I'm Emma, I'm new here. What's your name?": "Привет! Я Эмма, я здесь новенькая. Как тебя зовут?",
     "Nice to meet you, {name}!": "Приятно познакомиться, {name}!",

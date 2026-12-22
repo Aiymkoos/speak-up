@@ -1,26 +1,29 @@
-"""Упрощённый вход для хакатона: ученик — имя и код класса, учитель — код класса и PIN."""
+"""Вход. Демо-класс: имя и код класса, у учителя PIN. Настоящий класс: у ученика личный код, у учителя почта и пароль
+(регистрация и управление классами — в accounts.py)."""
 
 import secrets
-import hashlib
 from datetime import datetime, timedelta
 from fastapi import Header
 from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 from ..db import Base
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import ephemeral
+from .. import demo, ephemeral
 from ..config import settings
 from ..db import get_db
-from ..models import Classroom, Student
-from ..schemas import StudentLoginIn, StudentSessionOut, TeacherLoginIn, TeacherSessionOut
+from ..models import Classroom, ClassOwner, Student, StudentCode, StudentLevel, TeacherSession
+from ..schemas import ClassInfoOut, StudentCodeIn, StudentLoginIn, StudentSessionOut, TeacherLoginIn, TeacherSessionOut
+from ..security import Attempts, hash_password, token_digest
 from ..textutil import clean_name, code_key, name_key, normalize_code, utcnow
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+DEMO_CODE = "9A-2026"  # открытый класс: вход по любому имени, PIN указан прямо на экране входа
 
 
 class StudentKey(Base):
@@ -38,7 +41,7 @@ class Login(Base):
 
 
 def current_student(x_student_token: str = Header(""), db: Session = Depends(get_db)):
-    login = db.get(Login, hashlib.sha256(x_student_token.encode()).hexdigest())
+    login = db.get(Login, token_digest(x_student_token))
     if login and login.expires > utcnow():
         student = db.get(Student, login.uid)
     else:
@@ -97,8 +100,49 @@ def find_classroom(db: Session, code: str) -> Classroom | None:
     return next((r for r in db.scalars(select(Classroom)) if code_key(r.code) == key), None)
 
 
+def owner_of(db: Session, room: Classroom) -> ClassOwner | None:
+    return db.get(ClassOwner, room.id)
+
+
+@router.get("/class/{code}", response_model=ClassInfoOut)
+def class_info(code: str, db: Session = Depends(get_db)) -> ClassInfoOut:
+    """Что спросить у ученика дальше. Списка имён здесь нет: код класса знают многие."""
+    room = find_classroom(db, code[:32])
+    if room is None:
+        raise HTTPException(404, detail="class_not_found")
+    kind = "codes" if owner_of(db, room) else "demo" if room.code == DEMO_CODE else "password"
+    return ClassInfoOut(class_code=room.code, class_name=room.name, kind=kind)
+
+
+def open_student_session(db: Session, room: Classroom, student: Student) -> StudentSessionOut:
+    if settings.ephemeral_db:
+        token = ephemeral.make_token("student", room.code, 14 * 86400, student.name)
+    else:
+        token = secrets.token_urlsafe(32)
+        db.add(Login(uid=student.id, digest=token_digest(token), expires=utcnow() + timedelta(days=14)))
+    student.last_active_at = utcnow()
+    own = db.get(StudentLevel, student.id)
+    db.commit()
+    return StudentSessionOut(token=token, student_id=student.id, name=student.name,
+                             class_code=room.code, class_name=room.name, level=own.level if own else room.level, new=own is None)
+
+
+@router.post("/code", response_model=StudentSessionOut)
+def code_login(body: StudentCodeIn, request: Request, db: Session = Depends(get_db)) -> StudentSessionOut:
+    """Вход в настоящий класс: код класса и личный код с карточки."""
+    room = find_classroom(db, body.class_code)
+    if room is None:
+        raise HTTPException(404, detail="class_not_found")
+    attempts = Attempts(db, request, "code", room.code, per_ip=60, total=300).check()
+    found = db.scalar(select(StudentCode).where(StudentCode.classroom_id == room.id, StudentCode.code == code_key(body.code)))
+    if found is None:
+        raise HTTPException(401, detail="wrong_code")
+    attempts.success()
+    return open_student_session(db, room, db.get(Student, found.student_id))
+
+
 @router.post("/student", response_model=StudentSessionOut)
-def student_login(body: StudentLoginIn, db: Session = Depends(get_db)) -> StudentSessionOut:
+def student_login(body: StudentLoginIn, request: Request, db: Session = Depends(get_db)) -> StudentSessionOut:
     name = clean_name(body.name)
     if not name:
         raise HTTPException(400, detail="name_required")
@@ -106,61 +150,73 @@ def student_login(body: StudentLoginIn, db: Session = Depends(get_db)) -> Studen
     if room is None:
         raise HTTPException(404, detail="class_not_found")
 
-    student = find_or_create_student(db, room, name)
-    if room.code != "9A-2026":
-        if len(body.password.strip()) < 8:
-            raise HTTPException(400, "password_required")
-        existing = db.get(StudentKey, student.id)
-        salt = existing.salt if existing else secrets.token_hex(16)
-        digest = hashlib.pbkdf2_hmac("sha256", body.password.encode(), salt.encode(), 600000).hex()
-        if existing and not secrets.compare_digest(existing.digest, digest):
-            raise HTTPException(401, "wrong_password")
-        if not existing:
-            db.add(StudentKey(uid=student.id, salt=salt, digest=digest))
-    if settings.ephemeral_db:
-        token = ephemeral.make_token("student", room.code, 14 * 86400, student.name)
-    else:
-        token = secrets.token_urlsafe(32)
-        db.add(Login(uid=student.id, digest=hashlib.sha256(token.encode()).hexdigest(),
-                     expires=utcnow() + timedelta(days=14)))
-    student.last_active_at = utcnow()
-    db.commit()
-
-    return StudentSessionOut(
-        token=token, student_id=student.id,
-        name=student.name,
-        class_code=room.code,
-        class_name=room.name,
-        level=room.level,
-    )
+    if owner_of(db, room):
+        raise HTTPException(400, detail="code_required")
+    if room.code != DEMO_CODE:
+        _check_password(db, request, room, name, body.password)
+    return open_student_session(db, room, find_or_create_student(db, room, name))
 
 
-def check_teacher(db: Session, class_code: str, secret: str) -> Classroom:
-    """secret — PIN при входе или токен сессии учителя в остальных запросах."""
+def _check_password(db: Session, request: Request, room: Classroom, name: str, password: str) -> None:
+    """Класс без владельца, но с паролями: кто первым занял новое имя, того и пароль."""
+    if len(password.strip()) < 8:
+        raise HTTPException(400, "password_required")
+    attempts = Attempts(db, request, "password", f"{room.code}:{name_key(name)}", per_ip=10, total=60).check()
+    known = db.scalar(select(Student).where(Student.classroom_id == room.id, Student.name_key == name_key(name)))
+    existing = db.get(StudentKey, known.id) if known else None
+    if known and not existing:  # запись завёл учитель или демо-данные: чужое имя занять нельзя
+        raise HTTPException(401, "wrong_password")
+    salt = existing.salt if existing else secrets.token_hex(16)
+    digest = hash_password(password, salt)
+    if existing and not secrets.compare_digest(existing.digest, digest):
+        raise HTTPException(401, "wrong_password")
+    attempts.success()
+    if not existing:
+        student = find_or_create_student(db, room, name)
+        db.add(StudentKey(uid=student.id, salt=salt, digest=digest))
+
+
+def check_teacher(db: Session, class_code: str, token: str) -> Classroom:
+    """token — сессия учителя: по PIN (один демо-класс) или по почте (все его классы). Сам PIN здесь не принимается."""
     room = find_classroom(db, class_code)
-    if room is None:
+    token = token.strip()
+    if room is None or not token:
         raise HTTPException(401, detail="wrong_pin")
-    secret = secret.strip()
-    # Сравниваем байты: на строке с кириллицей compare_digest падает.
-    if secrets.compare_digest(room.teacher_pin.encode(), secret.encode()):
-        return room
-    data = ephemeral.read_token(secret, "teacher")
+    data = ephemeral.read_token(token, "teacher")
     if data and data["c"] == room.code:
         return room
-    login = db.get(TeacherLogin, hashlib.sha256(secret.encode()).hexdigest()) if secret else None
+    digest = token_digest(token)
+    owner = owner_of(db, room)
+    if owner:
+        session = db.get(TeacherSession, digest)
+        if session and session.teacher_id == owner.teacher_id and session.expires > utcnow():
+            return room
+        raise HTTPException(401, detail="wrong_pin")
+    login = db.get(TeacherLogin, digest)
     if login is None or login.classroom_id != room.id or login.expires <= utcnow():
         raise HTTPException(401, detail="wrong_pin")
     return room
 
 
 @router.post("/teacher", response_model=TeacherSessionOut)
-def teacher_login(body: TeacherLoginIn, db: Session = Depends(get_db)) -> TeacherSessionOut:
-    room = check_teacher(db, body.class_code, body.pin)
+def teacher_login(body: TeacherLoginIn, request: Request, db: Session = Depends(get_db)) -> TeacherSessionOut:
+    room = find_classroom(db, body.class_code)
+    attempts = Attempts(db, request, "pin", room.code if room else "?", per_ip=10, total=60).start()
+    # В открытый демо-класс верный PIN пускает всегда: его и так видно на экране, а чужие промахи не должны сорвать показ.
+    if attempts.blocked and not (room and room.code == DEMO_CODE):
+        raise HTTPException(429, detail="too_many_attempts")
+    # Сравниваем байты: на строке с кириллицей compare_digest падает. У классов с владельцем PIN не действует.
+    if room is None or owner_of(db, room) or not secrets.compare_digest(room.teacher_pin.encode(), body.pin.strip().encode()):
+        raise HTTPException(429 if attempts.blocked else 401, detail="too_many_attempts" if attempts.blocked else "wrong_pin")
+    attempts.success()
+    for demo_room in db.scalars(select(Classroom.id).where(Classroom.id.not_in(select(ClassOwner.classroom_id)))).all():
+        demo.refresh(db, demo_room)  # оба демо-класса: второй нужен для лиги
     if settings.ephemeral_db:
+        db.commit()
         token = ephemeral.make_token("teacher", room.code, int(TEACHER_SESSION.total_seconds()))
         return TeacherSessionOut(class_code=room.code, class_name=room.name, token=token)
     token = secrets.token_urlsafe(32)
     db.query(TeacherLogin).filter(TeacherLogin.expires <= utcnow()).delete()
-    db.add(TeacherLogin(digest=hashlib.sha256(token.encode()).hexdigest(), classroom_id=room.id, expires=utcnow() + TEACHER_SESSION))
+    db.add(TeacherLogin(digest=token_digest(token), classroom_id=room.id, expires=utcnow() + TEACHER_SESSION))
     db.commit()
     return TeacherSessionOut(class_code=room.code, class_name=room.name, token=token)

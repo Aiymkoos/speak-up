@@ -89,24 +89,25 @@ export function League({ teacher }) {
   }, [teacher?.class_code])
 
   if (!data) return error ? null : <section className="card league no-print"><p className="muted">Загружаем лигу…</p></section>
+  const left = `${data.days_left} ${plural(data.days_left, ['ДЕНЬ', 'ДНЯ', 'ДНЕЙ'])}`
   const c = data.challenge
   const share = c.target ? Math.min(1, c.done / c.target) : 0
   return (
     <section className="card league no-print" aria-label="Лига классов">
       <div className="league__head">
         <div>
-          <span className="journey__eyebrow">ЛИГА НЕДЕЛИ · ОСТАЛОСЬ {data.days_left} {plural(data.days_left, ['ДЕНЬ', 'ДНЯ', 'ДНЕЙ'])}</span>
-          <h2>{data.place ? `${data.place} место из ${data.total_classes}` : 'Лига классов'}</h2>
-          <p className="muted small">Место считается по очкам на одного ученика за неделю, поэтому маленький класс может обогнать большой.</p>
+          <span className="journey__eyebrow">{data.total_classes < 2 ? `ИТОГИ НЕДЕЛИ · ОСТАЛОСЬ ${left}` : `ЛИГА НЕДЕЛИ · ОСТАЛОСЬ ${left}`}</span>
+          <h2>{data.total_classes < 2 ? 'Неделя класса' : data.place ? `${data.place} место из ${data.total_classes}` : 'Лига классов'}</h2>
+          {data.total_classes > 1 && <p className="muted small">Место считается по очкам на одного ученика за неделю, поэтому маленький класс может обогнать большой.</p>}
         </div>
-        <span className="league__cup" aria-hidden="true">{data.place === 1 ? '🏆' : data.place === 2 ? '🥈' : data.place === 3 ? '🥉' : '🏁'}</span>
+        <span className="league__cup" aria-hidden="true">{data.total_classes < 2 ? '🎯' : data.place === 1 ? '🏆' : data.place === 2 ? '🥈' : data.place === 3 ? '🥉' : '🏁'}</span>
       </div>
 
       <ol className="league__table">
         {data.table.map((row) => (
           <li key={row.class_name + row.place} className={row.mine ? 'league__row league__row--mine' : 'league__row'}>
-            <span className="league__place">{row.place}</span>
-            <span className="league__name">{row.class_name}{row.mine && ' · ваш класс'}</span>
+            {data.total_classes > 1 && <span className="league__place">{row.place}</span>}
+            <span className="league__name">{!row.mine ? row.class_name : teacher ? `${row.class_name} · ваш класс` : `${row.class_name} · твой класс`}</span>
             <span className="league__meta">{row.active}/{row.students} активны · {row.phrases} {plural(row.phrases, ['фраза', 'фразы', 'фраз'])} · {row.dialogs} {dialogsWord(row.dialogs)}</span>
             <b className="league__score" title="очков на одного ученика">{Math.round(row.xp_per_student)}<small>{pointsWord(Math.round(row.xp_per_student))} на ученика</small></b>
           </li>
@@ -129,7 +130,7 @@ export function League({ teacher }) {
         <div className="league__top">
           <b>Лучшие в классе на этой неделе</b>
           <ol>
-            {data.top.map((s, i) => <li key={i}>{s.name} · {s.xp} {pointsWord(s.xp)}</li>)}
+            {data.top.map((s, i) => <li key={i}><span translate="no">{s.name}</span> · {s.xp} {pointsWord(s.xp)}</li>)}
           </ol>
         </div>
       )}

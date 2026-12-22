@@ -6,10 +6,11 @@ import SpeakPanel from '../components/SpeakPanel.jsx'
 import { CheckIcon } from '../components/icons.jsx'
 import Confetti from '../components/Confetti.jsx'
 import SpeakPal from '../components/SpeakPal.jsx'
-import { recordProgress } from '../progress.js'
+import Care from '../components/Care.jsx'
 import { api } from '../api.js'
-import { tabStorage } from '../session.js'
+import { clearDraft, loadDraft, saveDraft, tabStorage } from '../session.js'
 import { errorText, t } from '../strings.js'
+import { getLang } from '../i18n/index.js'
 
 function shuffleChunks(phrase) {
   const items = [...phrase.chunks, ...phrase.distractors].map(({ id, text }) => ({ id, text }))
@@ -48,20 +49,32 @@ function Stepper({ current }) {
 }
 
 export default function Construct({ student, onSessionLost }) {
-  const [text, setText] = useState('')
+  // Перезагрузка или кнопка «Назад» не должны стирать начатую фразу.
+  const [draft] = useState(() => (tabStorage.getItem('speakup.quickstart') ? null : loadDraft('construct', student)))
+  const [text, setText] = useState(draft?.phrase.native_text || '')
   const [examples, setExamples] = useState([])
   const [suggestions, setSuggestions] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  const [phrase, setPhrase] = useState(null)
-  const [items, setItems] = useState([])
-  const [attemptId, setAttemptId] = useState(null)
+  const [phrase, setPhrase] = useState(draft?.phrase || null)
+  const [items, setItems] = useState(draft?.items || [])
+  const [attemptId, setAttemptId] = useState(draft?.attemptId || null)
   const [hint, setHint] = useState(null)
   const [checking, setChecking] = useState(false)
-  const [solved, setSolved] = useState(null)
-  const [earned, setEarned] = useState(false)
+  const [solved, setSolved] = useState(draft?.solved || null)
+  const [earned, setEarned] = useState(draft?.earned || 0)
+  const [care, setCare] = useState(false)
   const hintRef = useRef(null)
+
+  useEffect(() => {
+    if (phrase) saveDraft('construct', student, { phrase, items, attemptId, solved, earned })
+    else clearDraft('construct')
+  }, [phrase, items, attemptId, solved, earned])
+  // Собранную фразу после ухода с экрана не возвращаем: в следующий раз ученик начнёт новую.
+  const finished = useRef(false)
+  finished.current = Boolean(solved)
+  useEffect(() => () => { if (finished.current) clearDraft('construct') }, [])
 
   const start = async (value) => {
     const nativeText = (value ?? text).trim()
@@ -70,6 +83,7 @@ export default function Construct({ student, onSessionLost }) {
     setLoading(true)
     setError('')
     setSuggestions(null)
+    setCare(false)
     try {
       const data = await api('/api/construct', { method: 'POST', body: { native_text: nativeText, level: student.level } })
       if (data.found) {
@@ -78,8 +92,10 @@ export default function Construct({ student, onSessionLost }) {
         setAttemptId(null)
         setHint(null)
         setSolved(null)
+      } else if (data.care) {
+        setCare(true)
       } else {
-        setSuggestions({ list: data.suggestions, notice: data.notice })
+        setSuggestions({ list: data.suggestions, related: data.related, notice: data.notice, unknown: data.unknown || [] })
       }
     } catch (err) {
       setError(errorText(err.code))
@@ -89,7 +105,7 @@ export default function Construct({ student, onSessionLost }) {
   }
 
   useEffect(() => {
-    api(`/api/construct/examples?level=${student.level}`)
+    api(`/api/construct/examples?level=${student.level}&lang=${getLang()}`)
       .then((data) => setExamples(data.examples))
       .catch(() => setExamples([]))
   }, [student.level])
@@ -113,7 +129,7 @@ export default function Construct({ student, onSessionLost }) {
       setAttemptId(data.attempt_id)
       if (data.ok) {
         setHint(null)
-        setEarned(recordProgress(student, 'phrases', data.attempt_id))
+        setEarned(data.xp)
         setSolved({ ids, sentence: data.sentence })
       } else {
         setHint(data.hint)
@@ -122,7 +138,10 @@ export default function Construct({ student, onSessionLost }) {
       }
     } catch (err) {
       if (err.code === 'student_not_found') onSessionLost()
-      else setError(errorText(err.code))
+      else {
+        setError(errorText(err.code))
+        if (err.code === 'phrase_unknown') restart()
+      }
     } finally {
       setChecking(false)
     }
@@ -132,7 +151,7 @@ export default function Construct({ student, onSessionLost }) {
     setPhrase(null)
     setSolved(null)
     setHint(null)
-    setEarned(false)
+    setEarned(0)
     setText('')
   }
 
@@ -150,7 +169,7 @@ export default function Construct({ student, onSessionLost }) {
           <label className="field">
             <span className="field__label field__label--big">{t('construct.prompt')}</span>
             <span className="field__help">
-              Пиши коротко, 3–6 слов: кто, что делает, где или когда. Например: «я люблю футбол», «мы вчера ходили в кино». Длинные предложения приложение пока не разбирает.
+              Пиши одну мысль: кто, что делает, где или когда. Например: «я люблю футбол», «мы вчера ходили в кино».
             </span>
             <textarea
               className="input textarea"
@@ -174,9 +193,20 @@ export default function Construct({ student, onSessionLost }) {
 
         {error && <div className="notice notice--error">{error}</div>}
 
+        {care && <Care />}
+
         {suggestions && (
           <div className="notice notice--info">
-            <p>{suggestions.notice ? errorText(suggestions.notice) : t('construct.notFound')}</p>
+            {suggestions.unknown.length > 0 ? (
+              <p>
+                {suggestions.unknown.length === 1 ? 'Не знаю слово ' : 'Не знаю слова '}
+                {suggestions.unknown.map((word) => <mark key={word} className="unknown-word">{word}</mark>)}
+                {' '}Проверь, нет ли опечатки, или скажи проще, другим словом.
+              </p>
+            ) : (
+              <p>{suggestions.notice ? errorText(suggestions.notice) : t('construct.notFound')}</p>
+            )}
+            <p className="muted small">{suggestions.related ? 'Или нажми на похожую мысль:' : 'Похожей мысли пока нет. Можно потренироваться на готовых:'}</p>
             <div className="example-list">
               {suggestions.list.map((example) => (
                 <button key={example} type="button" className="example" onClick={() => start(example)}>
@@ -187,7 +217,7 @@ export default function Construct({ student, onSessionLost }) {
           </div>
         )}
 
-        {!suggestions && examples.length > 0 && (
+        {!suggestions && !care && examples.length > 0 && (
           <section className="examples-card">
             <h2 className="section-title section-title--small">Не знаешь, что написать? Нажми на готовую мысль:</h2>
             <div className="example-list">
@@ -251,7 +281,7 @@ export default function Construct({ student, onSessionLost }) {
             </span>
             <span>{t('construct.solved')}</span>
           </div>
-          <div className="achievement"><SpeakPal mood="celebrate" /><div><strong>Отличная работа!</strong><p>{earned ? '+10 очков в твою коллекцию' : 'Ты собрал новую фразу — продолжай в своём темпе.'}</p></div><span aria-hidden="true">✦</span></div>
+          <div className="achievement"><SpeakPal mood="celebrate" /><div><strong>Отличная работа!</strong><p>{earned ? `+${earned} очков в твою коллекцию` : 'Очки за эту фразу сегодня уже есть. Новая фраза принесёт ещё 10.'}</p></div><span aria-hidden="true">✦</span></div>
 
           <WordOrderMap phrase={phrase} englishOrder={solved.ids} />
 

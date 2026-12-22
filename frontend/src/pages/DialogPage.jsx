@@ -5,11 +5,13 @@ import HintLadder from '../components/HintLadder.jsx'
 import DialogReview from '../components/DialogReview.jsx'
 import Confetti from '../components/Confetti.jsx'
 import SpeakPal from '../components/SpeakPal.jsx'
+import Care from '../components/Care.jsx'
 import { recordProgress } from '../progress.js'
 import { MicIcon, SpeakerIcon } from '../components/icons.jsx'
 import { api } from '../api.js'
-import { tabStorage } from '../session.js'
+import { clearDraft, loadDraft, saveDraft, tabStorage } from '../session.js'
 import { errorText, t } from '../strings.js'
+import { getLang, lowerFirst } from '../i18n/index.js'
 import { speak, ttsSupported, useSpeechRecognition } from '../speech.js'
 import { useLessonScenarios } from '../components/Lesson.jsx'
 
@@ -29,16 +31,19 @@ export default function DialogPage({ student, onSessionLost }) {
   const [error, setError] = useState('')
   const [starting, setStarting] = useState(null)
 
-  const [session, setSession] = useState(null)
-  const [messages, setMessages] = useState([])
-  const [step, setStep] = useState(0)
-  const [stepGoal, setStepGoal] = useState('')
-  const [misses, setMisses] = useState(0)
+  // Перезагрузка страницы не обрывает начатый разговор.
+  const [draft] = useState(() => (tabStorage.getItem('speakup.scene') ? null : loadDraft('dialog', student)))
+  const [session, setSession] = useState(draft?.session || null)
+  const [messages, setMessages] = useState(draft?.messages || [])
+  const [step, setStep] = useState(draft?.step || 0)
+  const [stepGoal, setStepGoal] = useState(draft?.stepGoal || '')
+  const [misses, setMisses] = useState(draft?.misses || 0)
+  const [care, setCare] = useState(draft?.care || false)
   const [hint, setHint] = useState(null)
   const hintRef = useRef(null)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
-  const [done, setDone] = useState(false)
+  const [done, setDone] = useState(draft?.done || false)
   const [earned, setEarned] = useState(false)
   const [review, setReview] = useState(null)
   const [nudge, setNudge] = useState(false)
@@ -91,6 +96,8 @@ export default function DialogPage({ student, onSessionLost }) {
     try {
       const preview = await api('/api/dialog/custom/preview', { method: 'POST', body: { topic: text } })
       setMaking(false)
+      setCare(preview.source === 'care')
+      if (preview.source === 'care') return
       if (preview.source === 'llm') return createTopic(text)
       setOffer({ topic: text, ...preview })
     } catch (err) {
@@ -112,7 +119,17 @@ export default function DialogPage({ student, onSessionLost }) {
 
   const hinting = useRef(false)
   // Итоги разговора для разбора: без общей базы сервер помнит только часть реплик.
-  const seen = useRef({ errors: [], turns: 0, hints_used: 0 })
+  const seen = useRef(draft?.seen || { errors: [], turns: 0, hints_used: 0 })
+
+  useEffect(() => {
+    if (sending) return // реплика без ответа: сохраним вместе с ответом
+    if (!session) clearDraft('dialog')
+    else saveDraft('dialog', student, { session, messages: messages.map(({ translating, ...m }) => m), step, stepGoal, misses, done, care, seen: seen.current })
+  }, [session, messages, step, stepGoal, misses, done, care, sending])
+  // Законченный разговор после ухода с экрана не возвращаем.
+  const finished = useRef(false)
+  finished.current = done
+  useEffect(() => () => { if (finished.current) clearDraft('dialog') }, [])
 
   const fail = (err) => {
     if (err.code === 'student_not_found') onSessionLost()
@@ -137,6 +154,7 @@ export default function DialogPage({ student, onSessionLost }) {
       setStep(0)
       setStepGoal(data.step_goal)
       setMisses(0)
+      setCare(false)
       setHint(null)
       setText('')
       setDone(false)
@@ -181,7 +199,9 @@ export default function DialogPage({ student, onSessionLost }) {
         copy[copy.length - 1] = { ...copy[copy.length - 1], noted: data.errors.length > 0 }
         return [...copy, { role: 'ai', text: data.reply }]
       })
-      if (data.step_index !== step) {
+      setCare(data.care)
+      if (data.care) setHint(null)
+      else if (data.step_index !== step) {
         setHint(null)
         setMisses(0)
       } else {
@@ -191,8 +211,8 @@ export default function DialogPage({ student, onSessionLost }) {
       setStepGoal(data.step_goal || '')
       setDone(data.done)
       if (data.done) setEarned(recordProgress(student, 'dialogs', session.dialog_id))
-      say(data.reply)
-      if (!data.done) resetIdle()
+      if (!data.care) say(data.reply) // тревожный ответ не озвучиваем: рядом одноклассники
+      if (!data.done && !data.care) resetIdle()
     } catch (err) {
       setMessages((list) => list.slice(0, -1))
       setText(value)
@@ -207,8 +227,8 @@ export default function DialogPage({ student, onSessionLost }) {
     const patch = (value) => setMessages((list) => list.map((m, i) => (i === index ? { ...m, ...value } : m)))
     patch({ translating: true })
     try {
-      const data = await api('/api/dialog/translate', { method: 'POST', body: { dialog_id: session.dialog_id, text: messages[index].text } })
-      patch({ ru: data.ru, translating: false })
+      const data = await api('/api/dialog/translate', { method: 'POST', body: { dialog_id: session.dialog_id, text: messages[index].text, lang: getLang() } })
+      patch({ ru: data.text, translating: false })
     } catch {
       patch({ ru: 'Перевод сейчас недоступен.', translating: false })
     }
@@ -256,6 +276,8 @@ export default function DialogPage({ student, onSessionLost }) {
     window.speechSynthesis?.cancel()
     setSession(null)
     setReview(null)
+    setCare(false)
+    setError('')
   }
 
   if (!session) {
@@ -289,6 +311,7 @@ export default function DialogPage({ student, onSessionLost }) {
               {making ? 'Ищу…' : 'Поговорить'}
             </button>
           </form>
+          {care && <Care />}
           {offer && (
             <div className="topic-offer" role="status">
               {offer.source === 'pack' ? (
@@ -350,7 +373,7 @@ export default function DialogPage({ student, onSessionLost }) {
                   <span className="scenario__title">{s.title}</span>
                   <span className="scenario__goal">{s.goal}</span>
                   <span className="scenario__role">
-                    {t('dialog.role')}: <b>{s.character}</b> ({s.ai_role.toLowerCase()})
+                    {t('dialog.role')}: <b>{s.character}</b> ({lowerFirst(s.ai_role)})
                   </span>
                   {starting === s.id && <span className="scenario__starting">{t('dialog.starting')}</span>}
                 </button>
@@ -422,6 +445,7 @@ export default function DialogPage({ student, onSessionLost }) {
       </div>
 
       {error && <div className="notice notice--error">{error}</div>}
+      {care && <Care />}
 
       {done ? (
         <div className="dialog-done">

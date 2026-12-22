@@ -73,7 +73,7 @@ class ErrorRecord(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     student_id: Mapped[int] = mapped_column(ForeignKey("students.id"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
-    source: Mapped[str] = mapped_column(String(16))  # "phrase" | "dialog"
+    source: Mapped[str] = mapped_column(String(16))  # "phrase" | "typed" (фраза набрана по памяти) | "dialog" | "rapid" | "pair"
     phrase_attempt_id: Mapped[int | None] = mapped_column(ForeignKey("phrase_attempts.id"), nullable=True)
     dialog_id: Mapped[int | None] = mapped_column(ForeignKey("dialogs.id"), nullable=True)
     category: Mapped[str] = mapped_column(String(32), index=True)
@@ -154,3 +154,66 @@ class PairMessage(Base):
     text: Mapped[str] = mapped_column(Text)
     ok: Mapped[bool] = mapped_column(Boolean, default=True)  # принята ли реплика (по-английски, по очереди)
     errors: Mapped[list] = mapped_column(JSON, default=list)
+
+
+# --- Настоящие классы: учитель с почтой и паролем, у каждого ученика свой код. ---
+
+
+class Teacher(Base):
+    __tablename__ = "teachers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    salt: Mapped[str] = mapped_column(String(32))
+    digest: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class TeacherSession(Base):
+    __tablename__ = "teacher_sessions"
+
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("teachers.id"), index=True)
+    expires: Mapped[datetime] = mapped_column(DateTime)
+
+
+class ClassOwner(Base):
+    """Чей это класс. У демо-классов владельца нет: в них входят по PIN и состав менять нельзя."""
+
+    __tablename__ = "class_owners"
+
+    classroom_id: Mapped[int] = mapped_column(ForeignKey("classrooms.id"), primary_key=True)
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("teachers.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class StudentCode(Base):
+    """Личный код ученика. Хранится открыто: учитель должен снова показать его тому, кто потерял карточку.
+    Код случайный, поэтому, в отличие от пароля, ни к чему другому не подходит."""
+
+    __tablename__ = "student_codes"
+    __table_args__ = (UniqueConstraint("classroom_id", "code"),)
+
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id"), primary_key=True)
+    classroom_id: Mapped[int] = mapped_column(ForeignKey("classrooms.id"), index=True)
+    code: Mapped[str] = mapped_column(String(8))
+
+
+class StudentLevel(Base):
+    """Сложность, которую выбрал сам ученик: она должна совпадать на всех его устройствах."""
+
+    __tablename__ = "student_levels"
+
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id"), primary_key=True)
+    level: Mapped[str] = mapped_column(String(4))
+
+
+class AuthAttempt(Base):
+    """Счётчик попыток входа: защита PIN, паролей и кодов от перебора."""
+
+    __tablename__ = "auth_attempts"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, default=0)
+    since: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

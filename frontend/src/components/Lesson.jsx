@@ -32,6 +32,9 @@ export function PlanPicker({ teacher }) {
     api('/api/curriculum').then(setCatalog).catch(() => setMessage('Не удалось загрузить темы.'))
     api('/api/teacher/plan', { headers }).then((plan) => {
       setCurrent(plan.unit)
+      // Раздел ещё не выбран: открываем параллель из названия класса.
+      const guess = Number(/\d+/.exec(teacher.class_name || '')?.[0])
+      if (!plan.grade && guess >= 5 && guess <= 9) setGrade(guess)
       if (plan.grade) {
         setGrade(plan.grade)
         setUnitId(plan.unit?.id || '')

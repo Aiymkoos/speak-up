@@ -7,10 +7,10 @@
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.orm import Session
 
-from .models import Dialog, PairRoom, PhraseAttempt, RapidAttempt
+from .models import Dialog, ErrorRecord, PairRoom, PhraseAttempt, RapidAttempt
 from .textutil import utcnow
 
 SCHOOL_TZ = timedelta(hours=5)
@@ -39,17 +39,30 @@ def day_start_utc(day: date) -> datetime:
     return datetime.combine(day, datetime.min.time()) - SCHOOL_TZ
 
 
+def first_try(student_ids: list[int]) -> ColumnElement[bool]:
+    """Условие «собрано верно с первого раза»: по нему считается точность. Исправленная ошибка — это успех, но не точность."""
+    failed = select(ErrorRecord.phrase_attempt_id).where(
+        ErrorRecord.student_id.in_(student_ids), ErrorRecord.source == "phrase", ErrorRecord.phrase_attempt_id.is_not(None))
+    return PhraseAttempt.ok.is_(True) & PhraseAttempt.id.not_in(failed)
+
+
 def events(db: Session, student_ids: list[int], since: datetime | None = None) -> list[tuple[int, str, datetime]]:
     """Успешные действия учеников: (student_id, вид, время в UTC)."""
     if not student_ids:
         return []
     out: list[tuple[int, str, datetime]] = []
 
-    query = select(PhraseAttempt.student_id, PhraseAttempt.created_at).where(
+    # Одна и та же фраза приносит очки один раз в день: повторять полезно, накручивать — нет.
+    query = select(PhraseAttempt.student_id, PhraseAttempt.created_at, PhraseAttempt.target).where(
         PhraseAttempt.student_id.in_(student_ids), PhraseAttempt.ok.is_(True))
     if since:
         query = query.where(PhraseAttempt.created_at >= since)
-    out += [(sid, "phrase", when) for sid, when in db.execute(query)]
+    counted = set()
+    for sid, when, target in db.execute(query.order_by(PhraseAttempt.created_at, PhraseAttempt.id)):
+        key = (sid, local_day(when), target)
+        if key not in counted:
+            counted.add(key)
+            out.append((sid, "phrase", when))
 
     query = select(Dialog.student_id, Dialog.finished_at, Dialog.started_at).where(
         Dialog.student_id.in_(student_ids), Dialog.completed.is_(True))

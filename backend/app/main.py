@@ -10,7 +10,7 @@ from sqlalchemy.exc import DataError, SQLAlchemyError
 from .config import settings
 from .db import engine, prepare
 from .llm import LLMError, LLMUnavailable, llm_mode
-from .routers import sounds, practice, auth, construct, dialog, scenarios, teacher, rapid, progress, curriculum, pairs
+from .routers import sounds, practice, auth, accounts, construct, dialog, scenarios, teacher, rapid, progress, curriculum, pairs
 
 log = logging.getLogger("speakup")
 
@@ -100,6 +100,7 @@ def health() -> dict:
 
 
 app.include_router(auth.router)
+app.include_router(accounts.router)
 app.include_router(practice.router)
 app.include_router(sounds.router)
 app.include_router(construct.router)

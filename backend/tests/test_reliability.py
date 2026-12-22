@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-_tmp = tempfile.TemporaryDirectory()
+_tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
 # Тесты пересоздают таблицы, поэтому рабочую DATABASE_URL не берём никогда.
 os.environ["DATABASE_URL"] = os.getenv("TEST_DATABASE_URL") or "sqlite:///" + (Path(_tmp.name) / "qa.db").as_posix()
 os.environ["LLM_MOCK"] = "true"
@@ -234,10 +234,14 @@ class Demo(Case):
             db.add(Classroom(code="0X-0001", name="Пустой", level="A2", teacher_pin="5555"))
             db.commit()
             self.assertIsNotNone(db.scalar(select(Classroom).where(Classroom.code == "0X-0001")))
-        h = {"X-Class-Code": "0X-0001", "X-Teacher-Pin": "5555"}
-        for path in ["class/0X-0001/stats", "class/0X-0001/report", "class/0X-0001/report.xlsx", "league"]:
+        # PIN подходит только к форме входа, панель открывается по токену.
+        self.assertEqual(self.c.get("/api/teacher/class/0X-0001/stats", headers={"X-Teacher-Pin": "5555"}).status_code, 401)
+        h = {"X-Class-Code": "0X-0001", "X-Teacher-Pin": self.post("auth/teacher", class_code="0X-0001", pin="5555")["token"]}
+        for path in ["class/0X-0001/stats", "class/0X-0001/report", "class/0X-0001/report.xlsx", "class/0X-0001/insights", "league"]:
             self.assertEqual(self.c.get("/api/teacher/" + path, headers=h).status_code, 200, path)
         with database.SessionLocal() as db:
+            from app.routers.auth import TeacherLogin
+            db.execute(delete(TeacherLogin).where(TeacherLogin.classroom_id == select(Classroom.id).where(Classroom.code == "0X-0001").scalar_subquery()))
             db.execute(delete(Classroom).where(Classroom.code == "0X-0001"))
             db.commit()
 

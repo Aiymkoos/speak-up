@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-tmp = tempfile.TemporaryDirectory()
+tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
 os.environ.update(DATABASE_URL="sqlite:///"+(Path(tmp.name)/"qa.db").as_posix(), LLM_MOCK="true", SEED_DEMO="true")
 
 from fastapi.testclient import TestClient
@@ -69,7 +69,7 @@ class Studio(unittest.TestCase):
                 self.assertEqual(turn(i,bad)["step_index"],i)
                 self.assertEqual(turn(i,good)["step_index"],i+1)
             self.assertGreaterEqual(post("dialog/review",dialog_id=did)["total_errors"],5)
-            c.headers.update({"X-Class-Code":"9A-2026","X-Teacher-Pin":"1234"})
+            c.headers.update({"X-Class-Code":"9A-2026","X-Teacher-Pin":post("auth/teacher",class_code="9A-2026",pin="1234")["token"]})
             draft=post("practice/draft")
             sid=draft["id"]
             post(f"practice/{sid}/publish")
@@ -103,7 +103,10 @@ class Features(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         return {"X-Student-Token": r.json()["token"]}, r.json()["student_id"]
 
-    teacher = {"X-Class-Code": "9A-2026", "X-Teacher-Pin": "1234"}
+    @property
+    def teacher(self):
+        r = self.client.post("/api/auth/teacher", json=dict(class_code="9A-2026", pin="1234"))
+        return {"X-Class-Code": "9A-2026", "X-Teacher-Pin": r.json()["token"]}
 
     def test_export(self):
         import io, zipfile
@@ -274,7 +277,9 @@ class Features(unittest.TestCase):
         h, uid = self.login("Translate learner")
         did = self.client.post("/api/dialog/start", headers=h, json=dict(student_id=uid, scenario_id="cafe")).json()["dialog_id"]
         r = self.client.post("/api/dialog/translate", headers=h, json=dict(dialog_id=did, text="Hi! Welcome to Sunny Cafe. What would you like to eat?")).json()
-        self.assertEqual(r, {"ru": "Здравствуйте! Добро пожаловать в «Солнечное кафе». Что будете есть?", "complete": True})
+        self.assertEqual(r, {"text": "Здравствуйте! Добро пожаловать в «Солнечное кафе». Что будете есть?", "complete": True})
+        r = self.client.post("/api/dialog/translate", headers=h, json=dict(dialog_id=did, text="Anything to drink?", lang="kk")).json()
+        self.assertEqual(r, {"text": "Бірдеңе ішесіз бе?", "complete": True})
         other, _ = self.login("Translate stranger")
         self.assertEqual(self.client.post("/api/dialog/translate", headers=other, json=dict(dialog_id=did, text="Hi!")).status_code, 404)
 

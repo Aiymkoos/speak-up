@@ -1,5 +1,7 @@
 """Логика режима «Мысль → фраза»: поиск фразы, генерация через LLM, проверка сборки и речи."""
 
+import hashlib
+import hmac
 import random
 import re
 from dataclasses import dataclass
@@ -8,9 +10,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from .config import settings
 from .content.phrases import PHRASES
 from .patterns import PATTERNS
 from .llm import generate_json
+from .phrasegen import parse
 from .schemas import (
     ERROR_CATEGORIES,
     Chunk,
@@ -57,6 +61,7 @@ def make_phrase(
     en: list[tuple[str, str]],
     traps: list[tuple[str, str, int | None, str]],
     native: list[tuple[str, str]],
+    joined: bool = False,
 ) -> Phrase:
     """traps: (текст, категория, индекс изображаемого блока или None, объяснение)."""
     chunks = [Chunk(id=f"c{i}", text=text, role=role) for i, (text, role) in enumerate(en)]
@@ -79,7 +84,7 @@ def make_phrase(
         chunks=chunks,
         distractors=distractors,
         native_chunks=[NativeChunk(text=t, role=r) for t, r in native],
-        allow_time_front=allows_time_front(chunks, end),
+        allow_time_front=not joined and allows_time_front(chunks, end),
     )
 
 
@@ -177,13 +182,74 @@ def match_bank(text: str) -> Phrase | None:
     return _bank_phrase(entry, lang, text.strip(), native)
 
 
-def examples(level: str, count: int = 6) -> list[str]:
+def build_phrase(text: str) -> tuple[Phrase | None, str, list[str]]:
+    """Фраза по словарю и правилам: (фраза, язык ученика, незнакомые слова)."""
+    result, lang, unknown = parse(text)
+    if result is None:
+        return None, lang, unknown
+    phrase = make_phrase(
+        source="bank", native_text=text.strip(), native_lang=lang, end=result.end,
+        en=result.en, traps=result.traps, native=result.native, joined=result.joined,
+    )
+    return phrase, lang, []
+
+
+def find_phrase(text: str) -> tuple[Phrase | None, str, list[str]]:
+    """Банк проверен учителем, поэтому он первый; фразу без ловушек собираем по правилам."""
+    ready = match_bank(text)
+    if ready and ready.distractors:
+        return ready, ready.native_lang, []
+    built, lang, unknown = build_phrase(text)
+    return (built or ready), lang, unknown
+
+
+# Подпись фразы: проверяем и начисляем очки только за фразы, которые выдал сам сервер.
+_SIGN_KEY = (settings.session_secret or settings.database_url).encode()
+
+
+def _signature(phrase: Phrase) -> str:
+    return hmac.new(_SIGN_KEY, phrase.model_dump_json(exclude={"sig"}).encode(), hashlib.sha256).hexdigest()
+
+
+def sign(phrase: Phrase) -> Phrase:
+    return phrase.model_copy(update={"sig": _signature(phrase)})
+
+
+def signed(phrase: Phrase) -> bool:
+    return hmac.compare_digest(_signature(phrase).encode(), phrase.sig.encode())
+
+
+# Слова, которые есть почти в любой фразе: по ним мысли не похожи друг на друга.
+_COMMON = set("меня тебя мной тебе тобой него нее очень тоже хочу хочет хотим можно нужно надо буду будет было была когда потом потому "
+              "чтобы если этот эта этого свой свою своего моего моей мною каждый сегодня завтра вчера люблю любит нравится "
+              "менің маған мені сенің саған біздің бізге өзім өзімнің және үшін бірақ бүгін ертең кеше әрқашан болады болды керек "
+              "жақсы көремін ұнайды келеді".split())
+
+
+def similar(text: str, lang: str, level: str, count: int = 4) -> tuple[list[str], bool]:
+    """Готовые мысли на языке ученика: с его словами, а если таких нет — просто примеры (второе значение False)."""
+    words = {w[:5] for w in norm_native(text).split() if len(w) > 3 and w not in _COMMON}
+    pool = []
+    for entry in PHRASES:
+        native = entry.get(lang)
+        if not native or LEVEL_ORDER[entry["level"]] > LEVEL_ORDER.get(level, 2):
+            continue
+        line = " ".join(t for t, _ in native)
+        shared = len(words & {w[:5] for w in norm_native(line).split()})
+        pool.append((-shared, random.random(), capitalize_first(line) + entry["end"]))
+    close = [row for row in pool if row[0]]
+    return [line for _, _, line in sorted(close or pool)[:count]], bool(close)
+
+
+def examples(level: str, count: int = 6, only_kk: bool = False) -> list[str]:
     limit = LEVEL_ORDER.get(level, 2)
     pool = []
     for entry in PHRASES:
         if LEVEL_ORDER[entry["level"]] > limit:
             continue
-        lang = "kk" if entry.get("kk") and random.random() < 0.5 else "ru"
+        if only_kk and not entry.get("kk"):
+            continue
+        lang = "kk" if entry.get("kk") and (only_kk or random.random() < 0.5) else "ru"
         native = entry[lang]
         pool.append(capitalize_first(" ".join(t for t, _ in native)) + entry["end"])
     random.shuffle(pool)

@@ -33,8 +33,14 @@ def _pct(part: int, whole: int) -> int | None:
     return round(100 * part / whole) if whole else None
 
 
+def most_common(errors: Counter) -> tuple[str, int] | None:
+    """Самая частая тема. Ответ не по ситуации — не грамматика: называем его, только если других ошибок нет."""
+    language = Counter({cat: n for cat, n in errors.items() if cat != "context"})
+    return next(iter((language or errors).most_common(1)), None)
+
+
 def build(db: Session, room: Classroom, days: int) -> dict:
-    from .routers.practice import Result, Set  # таблицы ДЗ объявлены в роутере
+    from .routers.practice import Result, Set, targets_of  # таблицы ДЗ объявлены в роутере
 
     now = utcnow()
     since = now - timedelta(days=days) if days else None
@@ -49,6 +55,8 @@ def build(db: Session, room: Classroom, days: int) -> dict:
 
     phrases = counted(PhraseAttempt.student_id, PhraseAttempt.created_at)
     phrases_ok = counted(PhraseAttempt.student_id, PhraseAttempt.created_at, PhraseAttempt.ok.is_(True))
+    # Точность — доля фраз, собранных верно с первого раза: исправленная ошибка её не поднимает.
+    first_try = counted(PhraseAttempt.student_id, PhraseAttempt.created_at, activity.first_try(ids))
     dialogs = counted(Dialog.student_id, Dialog.started_at, Dialog.completed.is_(True))
     rapid = counted(RapidAttempt.student_id, RapidAttempt.created_at)
     rapid_ok = counted(RapidAttempt.student_id, RapidAttempt.created_at,
@@ -79,6 +87,7 @@ def build(db: Session, room: Classroom, days: int) -> dict:
             select(Result.set_id, Result.student_id, Result.correct).where(Result.set_id.in_([s.id for s in sheets]))
         ):
             results[sid][set_id] = correct
+    targets = targets_of(db, [s.id for s in sheets])
     totals_by_set = {s.id: len(s.tasks) for s in sheets}
 
     xp = activity.xp_by_student(activity.events(db, ids, since))
@@ -88,21 +97,21 @@ def build(db: Session, room: Classroom, days: int) -> dict:
         errors = per_student[s.id]
         done = results.get(s.id, {})
         hw_pct = _pct(sum(done.values()), sum(totals_by_set[k] for k in done)) if done else None
-        top = errors.most_common(1)
+        top = most_common(errors)
         rows.append(dict(
             id=s.id,
             name=s.name,
             phrases=phrases.get(s.id, 0),
             phrases_ok=phrases_ok.get(s.id, 0),
-            accuracy=_pct(phrases_ok.get(s.id, 0), phrases.get(s.id, 0)),
+            accuracy=_pct(first_try.get(s.id, 0), phrases.get(s.id, 0)),
             dialogs=dialogs.get(s.id, 0),
             rapid=rapid.get(s.id, 0),
             rapid_ok=rapid_ok.get(s.id, 0),
             pairs=pairs.get(s.id, 0),
             errors=sum(errors.values()),
-            top_error=CATEGORY_LABELS.get(top[0][0], top[0][0]) if top else None,
+            top_error=CATEGORY_LABELS.get(top[0], top[0]) if top else None,
             homework_done=len(done),
-            homework_total=len(sheets),
+            homework_total=sum(1 for h in sheets if h.id not in targets or s.id in targets[h.id]),
             homework_pct=hw_pct,
             xp=xp.get(s.id, 0),
             last_active=s.last_active_at.isoformat() if s.last_active_at else None,
@@ -118,11 +127,12 @@ def build(db: Session, room: Classroom, days: int) -> dict:
     categories = [
         dict(category=cat, label=CATEGORY_LABELS.get(cat, cat), errors=n,
              students_affected=affected[cat], share_students=_pct(affected[cat], len(students)))
-        for cat, n in sorted(class_errors.items(), key=lambda kv: (affected[kv[0]], kv[1]), reverse=True)
+        for cat, n in sorted(class_errors.items(), key=lambda kv: (kv[0] != "context", affected[kv[0]], kv[1]), reverse=True)
     ]
     homework = [
         dict(id=s.id, tasks=len(s.tasks),
              title=" + ".join(CATEGORY_LABELS.get(c, c) for c in dict.fromkeys(t.get("category") for t in s.tasks if t.get("category"))),
+             assigned=len(targets.get(s.id, ids)),
              submitted=sum(1 for r in results.values() if s.id in r),
              average_pct=_pct(sum(r[s.id] for r in results.values() if s.id in r),
                               len(s.tasks) * sum(1 for r in results.values() if s.id in r)))
@@ -142,7 +152,7 @@ def build(db: Session, room: Classroom, days: int) -> dict:
             active=active,
             phrases=sum(phrases.values()),
             phrases_ok=sum(phrases_ok.values()),
-            accuracy=_pct(sum(phrases_ok.values()), sum(phrases.values())),
+            accuracy=_pct(sum(first_try.values()), sum(phrases.values())),
             dialogs=sum(dialogs.values()),
             rapid=sum(rapid.values()),
             pairs=sum(pairs.values()) // 2,
@@ -169,13 +179,13 @@ def to_xlsx(report: dict) -> bytes:
         ["Занимались в период", t["active"]],
         ["Попыток собрать фразу", t["phrases"]],
         ["Фраз собрано верно", t["phrases_ok"]],
-        ["Точность конструктора, %", t["accuracy"] if t["accuracy"] is not None else "—"],
+        ["Собрано с первого раза, %", t["accuracy"] if t["accuracy"] is not None else "—"],
         ["Диалогов завершено", t["dialogs"]],
         ["Быстрых ответов", t["rapid"]],
         ["Диалогов в парах", t["pairs"]],
         ["Ошибок найдено", t["errors"]],
     ]
-    students = [["Ученик", "Попыток фраз", "Фраз верно", "Точность, %", "Диалоги", "Быстрые ответы",
+    students = [["Ученик", "Попыток фраз", "Фраз верно", "С первого раза, %", "Диалоги", "Быстрые ответы",
                  "Вовремя и по теме", "Диалоги в парах", "Ошибки", "Частая ошибка",
                  "ДЗ сдано", "ДЗ выдано", "ДЗ, % верных", "Очки за период", "Последний вход"]]
     for r in report["students"]:

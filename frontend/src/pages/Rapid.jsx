@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import Screen from '../components/Screen.jsx'
+import Care from '../components/Care.jsx'
 import Wave from '../components/Wave.jsx'
 import { MicIcon, SpeakerIcon } from '../components/icons.jsx'
+import { lowerFirst } from '../i18n/index.js'
 import { api } from '../api.js'
 import { errorText, t } from '../strings.js'
 import { plural } from '../format.js'
@@ -264,12 +266,13 @@ export default function Rapid({ student, onSessionLost }) {
         {phase === 'feedback' && feedback && (
           <div className="rapid-feedback" role="status">
             <div className={feedback.ok && feedback.in_time ? 'rapid-feedback__verdict rapid-feedback__verdict--ok' : 'rapid-feedback__verdict'}>
-              {!feedback.answer ? 'Пропущено' : feedback.ok && feedback.in_time ? `Вовремя и по теме · +${feedback.xp}`
+              {!feedback.answer ? 'Пропущено' : feedback.care ? 'Сейчас важнее не урок' : feedback.ok && feedback.in_time ? `Вовремя и по теме · +${feedback.xp}`
                 : feedback.ok ? 'По теме, но с паузой' : 'Ответ не по ситуации'}
               {feedback.reaction_ms != null && <span> · реакция {seconds(feedback.reaction_ms)} с</span>}
             </div>
             {feedback.answer && <p>Ты сказал: <span lang="en">{feedback.answer}</span></p>}
-            {!feedback.ok && <p className="muted small">Задача была: {feedback.goal.toLowerCase()}</p>}
+            {feedback.care && <Care />}
+            {!feedback.ok && !feedback.care && <p className="muted small">Задача была: {lowerFirst(feedback.goal)}</p>}
             {feedback.errors.map((e, i) => (
               <p key={i} className="rapid-feedback__fix"><span className="strike">{e.student_text}</span> → <b>{e.corrected}</b><br /><span className="muted small">{e.explanation_native}</span></p>
             ))}
