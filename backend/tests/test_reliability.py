@@ -97,6 +97,17 @@ class Auth(Case):
         self.assertEqual(self.c.get("/api/progress/me", headers=h).status_code, 200)
         self.assertEqual(self.stats(t)["totals"], before)
 
+    def test_env_values(self):
+        from app.config import _database_url, _seconds
+        from app.db import _normalize_url
+
+        url = "postgresql://u:p@host/db?sslmode=require"
+        for value in [url, f" '{url}' ", f"psql '{url}'", f"DATABASE_URL={url}"]:
+            self.assertEqual(_database_url(value), url)
+        self.assertEqual(_database_url("мусор"), "")
+        self.assertEqual(_normalize_url("postgres://u:p@h/db?pgbouncer=true&sslmode=require"), "postgresql+psycopg://u:p@h/db?sslmode=require")
+        self.assertEqual([_seconds(v, 6) for v in ("20s", "", None, "0", "9")], [6, 6, 6, 6, 9])
+
     def test_health(self):
         body = self.c.get("/api/health").json()
         self.assertTrue(body["ok"] and body["seeded"])

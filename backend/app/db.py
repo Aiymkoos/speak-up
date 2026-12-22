@@ -12,8 +12,13 @@ def _normalize_url(url: str) -> str:
     # SQLAlchemy нужен явный драйвер psycopg (ставится только для деплоя).
     for prefix in ("postgres://", "postgresql://"):
         if url.startswith(prefix):
-            return "postgresql+psycopg://" + url[len(prefix):]
-    return url
+            url = "postgresql+psycopg://" + url[len(prefix):]
+    if not url.startswith("postgresql"):
+        return url
+    # Параметры для Prisma, которых драйвер не знает: с ними подключение падает.
+    base, _, query = url.partition("?")
+    known = [p for p in query.split("&") if p and p.split("=")[0] not in ("pgbouncer", "connection_limit", "pool_timeout", "schema")]
+    return base + ("?" + "&".join(known) if known else "")
 
 
 DATABASE_URL = _normalize_url(settings.database_url)
