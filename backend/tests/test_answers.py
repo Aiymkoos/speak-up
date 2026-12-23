@@ -120,6 +120,43 @@ class Answers(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertFalse(intent.fits(scene, index, text, "Timur"))
 
+    def test_unrelated_words_do_not_pass(self):
+        for pack, index in [("music", 0), ("music", 1), ("sport", 0), ("sport", 2), ("movies", 0), ("movies", 2), ("games", 0)]:
+            for text in ["banana", "I don't know", "asdf qwer", "Привет"]:
+                with self.subTest(pack=pack, step=index, text=text):
+                    self.assertFalse(ok(pack, index, text))
+        for pack, index, text in [
+            ("food", 0, "I like football"), ("music", 0, "I like football"), ("ticket", 0, "I want to buy a ticket"), ("ticket", 0, "I went to school yesterday"),
+            ("ticket", 0, "banana"), ("food", 1, "My father is a doctor"), ("pets", 1, "My father is a doctor"), ("food", 3, "I want to buy a ticket"),
+            ("sport", 3, "I don't know"), ("music", 3, "What is your name?"), ("weekend", 3, "I went to school yesterday"),
+        ]:
+            with self.subTest(pack=pack, step=index, text=text):
+                self.assertFalse(ok(pack, index, text))
+        for scene, index, text in [("intro", 0, "banana"), ("intro", 0, "I am hungry"), ("intro", 0, "Привет"), ("intro", 2, "banana"), ("airport", 0, "banana"),
+                                   ("airport", 0, "I went to school yesterday"), ("school", 0, "My father is a doctor")]:
+            with self.subTest(scene=scene, step=index, text=text):
+                self.assertFalse(intent.fits(scene, index, text, "Ana"))
+
+    def test_real_names_and_places_still_pass(self):
+        for pack, index, text in [
+            ("music", 1, "Blackpink"), ("music", 1, "I like Imagine Dragons"), ("music", 0, "I like rock"), ("music", 0, "I don't like music"), ("movies", 0, "Cars"),
+            ("movies", 0, "Frozen"), ("games", 0, "Football"), ("games", 0, "Fruit Ninja"), ("sport", 0, "Swimming"), ("food", 0, "Pizza"), ("food", 1, "My dad"),
+            ("food", 3, "Soup, please"), ("food", 3, "I'd like pizza"), ("pets", 1, "Snowball"), ("pets", 1, "Its name is Banana"), ("pets", 1, "My cat is Barsik"),
+            ("ticket", 0, "Almaty"), ("ticket", 0, "I want to go to London"), ("ticket", 0, "I want to visit Turkistan"), ("ticket", 0, "Two tickets to Taraz, please"),
+            ("ticket", 0, "I want go Shymkent"), ("ticket", 0, "New York, please"), ("weekend", 0, "I don't know"),
+        ]:
+            with self.subTest(pack=pack, step=index, text=text):
+                self.assertTrue(ok(pack, index, text))
+        for scene, index, text in [("intro", 0, "Аружан"), ("intro", 0, "I am Madina"), ("airport", 0, "I'm going to New York"), ("airport", 0, "To Istanbul"),
+                                   ("intro", 2, "Paris"), ("school", 0, "Sorry, I was at the doctor"), ("school", 0, "I went to a doctor")]:
+            with self.subTest(scene=scene, step=index, text=text):
+                self.assertTrue(intent.fits(scene, index, text, "Ana"))
+
+    def test_clerk_does_not_invent_the_city(self):
+        for step in from_pack("билет на поезд в Астану", "ticket")["steps"]:
+            for line in step["reactions"]:
+                self.assertNotIn("Astana", line)
+
     def test_side_question_is_not_an_error(self):
         step = SCENARIOS_BY_ID["cafe"]["steps"][0]
         turn = dialog._by_rules(step, "What do you recommend?", "Ana", "cafe", 0)

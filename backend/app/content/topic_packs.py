@@ -6,6 +6,8 @@
 Если ни один набор не подошёл, берётся общий разговор о теме.
 """
 
+from ..intent import DRINK, FOOD
+
 ANY_ANSWER = r"[a-z']+ [a-z']+"  # хотя бы два английских слова
 YES_NO = r"yes|no|yeah|sure|of course|not really|maybe|i do|i don't|i'd love|i would love|i(?: really)? (?:like|love) (?!it because)\w+"
 
@@ -96,7 +98,7 @@ PACKS: dict[str, dict] = {
                 "chunks": ["one ticket", "to {city}", "please"],
                 "trap": ("in {city}", "prepositions", "to {city}", "Куда едем — to: a ticket to {city}."),
                 "full": "One ticket to {city}, please.",
-                "reactions": ["{city}, OK.", "Sure."],
+                "reactions": ["OK, no problem.", "Sure."],
                 "reprompt": "Sorry, where do you want to go?",
             },
             {
@@ -122,7 +124,7 @@ PACKS: dict[str, dict] = {
                 "chunks": ["a return ticket", "please"],
                 "trap": ("return ticket", "articles", "a return ticket", "Один билет — a ticket."),
                 "full": "A return ticket, please.",
-                "reactions": ["OK, a return ticket."],
+                "reactions": ["OK, got it."],
                 "reprompt": "One way or return?",
             },
             {
@@ -230,7 +232,7 @@ PACKS: dict[str, dict] = {
             {
                 "ai": "Who cooks it in your family?",
                 "goal": "Скажи, кто готовит это блюдо",
-                "check": [r"mother|mom|mum|father|dad|grandma|granny|grandmother|grandfather|grandpa|aunt|uncle|sister|brother|i cook|i do|me|nobody|cooks?|makes?"],
+                "check": [r"(?!.* is an? (?!cook|chef))(?:mother|mom|mum|father|dad|grandma|granny|grandmother|grandfather|grandpa|aunt|uncle|sister|brother|i cook|i do|me|nobody|cooks?|makes?)"],
                 "samples": ["My grandmother cooks it.", "My mum makes it on Sundays."],
                 "start": "My grandmother…",
                 "template": "My ___ cooks it.",
@@ -256,7 +258,7 @@ PACKS: dict[str, dict] = {
             {
                 "ai": "Today we have soup and salad. What would you like?",
                 "goal": "Выбери, что будешь есть",
-                "check": [r"soup|salad|both|i'd like|i would like|can i have|please|i want"],
+                "check": [rf"soup|salad|both|not hungry|nothing|{FOOD}|{DRINK}"],
                 "samples": ["I'd like the soup, please.", "Can I have salad, please?"],
                 "start": "I'd like…",
                 "template": "I'd like the ___, please.",

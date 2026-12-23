@@ -63,7 +63,8 @@
     .page .table--class td:nth-child(4)::before {content:"Ошибки"}
     .page .table--class td:last-child::before {content:"Активность · "}
   }
-  .work,.work form,.work .input,.phonetics,.sound-list button,.page .button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .work,.work form,.work .input,.phonetics,.sound-list button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .page .button {max-width:100%;white-space:normal;overflow-wrap:break-word}
   @media(max-width:800px) {
     .login-shell {display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:16px;padding:20px 16px;max-width:520px}
     .login-intro {padding:0;gap:18px}

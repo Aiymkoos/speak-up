@@ -229,7 +229,7 @@ export default function Teacher({ teacher, onLogout, onClasses, onRenamed }) {
         <>
           {!own && (
             <p className="notice notice--info no-print">
-              <span>Это демо: ученики выдуманы, а список менять нельзя. Чтобы завести свой класс, выйдите и зарегистрируйтесь.</span>
+              <span>Это демо: 12 учеников выдуманы, остальных добавили гости сайта, а список менять нельзя. Чтобы завести свой класс, выйдите и зарегистрируйтесь.</span>
             </p>
           )}
           <nav className="teacher-tabs no-print" role="tablist" aria-label="Разделы панели">

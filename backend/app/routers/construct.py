@@ -47,6 +47,10 @@ def construct(body: ConstructIn) -> ConstructOut:
     if phrase:
         return ConstructOut(found=True, phrase=logic.sign(phrase))
 
+    if not any(c.isalpha() for c in body.native_text):  # «123», «???»: разбирать нечего
+        suggestions, related = logic.similar(body.native_text, lang, body.level)
+        return ConstructOut(found=False, suggestions=suggestions, related=related, notice="no_words")
+
     notice = None
     try:
         phrase = logic.generate_phrase(body.native_text, body.level)
