@@ -51,6 +51,7 @@ export default function LevelTest({ student, onLevel }) {
     <main className="screen level-test">
       <section className="card">
         <div className="art-band art-band--low"><Scene id="intro" name="Emma" mood="talk" wide /></div>
+        <div className="level-test__body">
         {!done ? (
           <>
             <div className="level-test__track" role="progressbar" aria-label="Вопросы" aria-valuemin={0} aria-valuemax={QUESTIONS.length} aria-valuenow={index}>
@@ -73,6 +74,7 @@ export default function LevelTest({ student, onLevel }) {
           </>
         )}
         {error && <p className="form-error" role="alert">{error}</p>}
+        </div>
       </section>
       {!done && <button type="button" className="link-button level-test__skip" disabled={busy} onClick={() => finish(student.level)}>Пропустить</button>}
     </main>

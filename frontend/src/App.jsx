@@ -13,7 +13,7 @@ import LevelTest from './pages/LevelTest.jsx'
 import Rapid from './pages/Rapid.jsx'
 import Pair from './pages/Pair.jsx'
 import Sounds from './pages/Sounds.jsx'
-import { Horizon } from './components/Art.jsx'
+import { Horizon, Sky } from './components/Art.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 
 // Учитель открыл сайт по обычной ссылке (#/): сразу показываем его панель, а не форму входа.
@@ -123,6 +123,7 @@ export default function App() {
     <>
       <ErrorBoundary>
         <div className="page" data-role={route === '/teacher' ? 'teacher' : 'student'} key={route + lang}>
+          {route !== '/teacher' && <Sky />}
           <Page route={route} />
           {route !== '/teacher' && <Horizon />}
         </div>

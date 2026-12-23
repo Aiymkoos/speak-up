@@ -10,6 +10,7 @@ import './voice.css'
 import './features.css'
 import './classes.css'
 import './city.css'
+import './motion.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

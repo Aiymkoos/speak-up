@@ -102,5 +102,5 @@ export const portrait = (name, mood = 'smile') => person({ ...(PEOPLE[name] || P
 
 export function scene(place, name, mood = 'smile') {
   const { back, front } = SCENES[place] || SCENES.park
-  return `${back}${E(400, 600, 200, 24, '#06222e', 'opacity=".12"')}<g class="host" transform="translate(400 236) scale(1.72)">${portrait(name, mood)}</g>${front}`
+  return `${back}${E(400, 600, 200, 24, '#06222e', 'opacity=".12"')}<g class="host"><g transform="translate(400 236) scale(1.72)">${portrait(name, mood)}</g></g>${front}`
 }

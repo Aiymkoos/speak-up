@@ -1,0 +1,110 @@
+/* Широкий экран ноутбука и движение. Подключается последним.
+   Правила входа записаны через :where, чтобы собственные анимации блоков оставались главнее.
+   Для тех, кто отключил анимации в системе, всё выключает общее правило в support.css. */
+@media screen {
+  .side,.sky-clouds {display:none}
+  .level-test__body {display:grid;gap:14px}
+
+  /* живой город */
+  .city-art .balloon {animation:balloon 13s ease-in-out infinite alternate}
+  .city-art .plane {animation:plane 24s ease-in-out infinite alternate}
+  .city-art .birds {animation:birds 34s linear infinite}
+  .city-art .wing {animation:wing .7s ease-in-out infinite alternate}
+  .city-art .car {animation:car 21s linear infinite}
+  .city-art .sun {transform-box:fill-box;transform-origin:center;animation:glow 6s ease-in-out infinite alternate}
+  .city-art--night .birds {display:none}
+  .pin {animation:pin-in .55s cubic-bezier(.3,1.5,.5,1) backwards}
+  .pin:nth-child(1) {animation-delay:.25s} .pin:nth-child(2) {animation-delay:.33s} .pin:nth-child(3) {animation-delay:.41s}
+  .pin:nth-child(4) {animation-delay:.49s} .pin:nth-child(5) {animation-delay:.57s} .pin:nth-child(6) {animation-delay:.65s}
+  .pin--here,.pin--here:nth-child(n) {animation:pin-in .55s cubic-bezier(.3,1.5,.5,1) .4s backwards,bob 2.2s ease-in-out 1.2s infinite}
+
+  /* картинки режимов и собеседники */
+  .float {animation:float 4.6s ease-in-out infinite}
+  .cursor {animation:cursor 4s ease-in-out infinite}
+  .hand {transform-origin:122px 78px;animation:tick 8s steps(8) infinite}
+  .rush {animation:rush 1.4s ease-in-out infinite}
+  .talk-dot {animation:dot 1.3s ease-in-out infinite}
+  .wave-arc {animation:arc 1.8s ease-in-out infinite}
+  .host {animation:breathe 4.4s ease-in-out infinite}
+
+  /* экран собирается по частям */
+  :where(.page[data-role=student] .screen > main > *,.page[data-role=student] .side,.page[data-role=teacher] main > :is(.card,.tiles,.notice)) {animation:rise .5s cubic-bezier(.2,.8,.3,1) backwards}
+  :where(.page .screen > main > :nth-child(2)) {animation-delay:.07s}
+  :where(.page .screen > main > :nth-child(3)) {animation-delay:.14s}
+  :where(.page .screen > main > :nth-child(n+4)) {animation-delay:.2s}
+  :where(.login-intro__content,.login) {animation:rise .6s cubic-bezier(.2,.8,.3,1) backwards}
+  :where(.login) {animation-delay:.12s}
+  :where(.page .chat .bubble) {animation:bubble .35s cubic-bezier(.3,1.4,.5,1) backwards}
+  .page .hero-card.today .today__go {background-image:linear-gradient(105deg,#fff0 42%,#ffffff59 50%,#fff0 58%);background-size:260% 100%;background-repeat:no-repeat;animation:shine 5s ease-in-out 1.5s infinite backwards}
+}
+
+@supports (animation-timeline:view()) {
+  @media screen and (min-width:1000px) and (prefers-reduced-motion:no-preference) {
+    .screen--home .mode,.scenario-grid > .scenario {animation:rise linear both;animation-timeline:view();animation-range:entry 0% entry 45%}
+  }
+}
+
+@media screen and (min-width:1000px) {
+  .page[data-role=student]:not(:has(.login-shell)) {background:linear-gradient(#c4e6f1,var(--bg) 460px)}
+  .sky-clouds {display:block;position:absolute;inset:0 0 auto;width:100%;height:420px;pointer-events:none}
+  .sky-clouds .clouds {animation:drift 40s ease-in-out infinite alternate}
+  .sky-clouds .clouds--back {animation-duration:62s;animation-direction:alternate-reverse}
+  .page:has(.login-shell) .sky-clouds,.login-city .balloon-far {display:none}
+
+  /* слева большая картинка, справа работа */
+  .page .screen--split {display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:32px;align-items:start;max-width:1240px}
+  .screen--split > .topbar {grid-column:1/-1}
+  .side {display:block;position:sticky;top:20px;height:clamp(460px,calc(100dvh - 130px),720px);border-radius:32px;overflow:hidden;background:#7cc6dc;box-shadow:0 14px 40px #0b34401f}
+  .side svg {display:block;width:100%;height:100%}
+  .side:has(.mode-side--construct) {background:#ffd98a}
+  .side:has(.mode-side--rapid) {background:#ff9d86}
+  .side:has(.mode-side--sounds) {background:#ffc2cd}
+  .page .screen--split :is(.art-band,.rapid-card__art) {display:none}
+  .screen--split :is(.rapid-intro,.rapid-card,.rapid-summary,.rapid-progress,.pair-wait) {max-width:none}
+  .page .screen--wide,.page .screen--home {max-width:1280px}
+
+  /* одна карточка на экране: по высоте как картинка, текст крупнее */
+  .page .screen--split :is(.rapid-intro,.rapid-card,.rapid-summary,.pair-wait) {display:flex;flex-direction:column;justify-content:center;min-height:clamp(460px,calc(100dvh - 130px),720px);margin-bottom:0;padding:clamp(28px,3.4vw,52px)}
+  .page .screen--split .rapid-card {min-height:clamp(436px,calc(100dvh - 154px),696px)}
+  .page .screen--split .pair-wait {align-items:center}
+  .page .screen--split .rapid-intro h2,.page .screen--split .rapid-summary h2,.page .screen--split .pair-wait h2 {font-size:clamp(30px,3vw,42px);margin-top:0}
+  .screen--split :is(.rapid-intro p,.rapid-intro li,.pair-wait p) {font-size:18px}
+  .page .screen--split .rapid-card__line {font-size:clamp(30px,3vw,42px)}
+  .page .screen--split .button--block {min-height:56px;font-size:18px}
+  .page .screen--split .pair-wait__code {font-size:clamp(72px,8vw,112px)}
+
+  /* пять карточек пары: три сверху, две широкие снизу */
+  .page .scenario-grid:has(> .pair-card:nth-child(5):last-child) {grid-template-columns:repeat(6,minmax(0,1fr))}
+  .page .scenario-grid:has(> .pair-card:nth-child(5):last-child) > .pair-card:nth-child(-n+3) {grid-column:span 2}
+  .page .scenario-grid:has(> .pair-card:nth-child(5):last-child) > .pair-card:nth-child(n+4) {grid-column:span 3}
+  .page .scenario-grid:has(> .pair-card:nth-child(5):last-child) > .pair-card:nth-child(n+4) .scenario__head {aspect-ratio:21/9}
+
+  .page .screen.level-test {max-width:1080px;padding-top:clamp(16px,7vh,80px)}
+  .page .level-test .card {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 36px;padding:0 36px 0 0;overflow:hidden}
+  .page .level-test .art-band {height:auto;min-height:540px;margin:0;border-radius:0}
+  .level-test__body {align-content:center;padding:32px 0}
+  .page .level-test .level-test__options .button {min-height:56px;font-size:18px}
+
+  .pair-join {display:flex;align-items:center;justify-content:space-between;gap:28px}
+  .page .pair-join h2 {margin:0}
+  .pair-join .composer__form {flex:none}
+}
+
+@keyframes balloon {from {transform:translate(-14px,10px) rotate(-2deg)} to {transform:translate(22px,-12px) rotate(2.5deg)}}
+@keyframes plane {from {transform:translate(-90px,22px)} to {transform:translate(40px,-10px)}}
+@keyframes birds {from {transform:translate(-680px,24px)} 50% {transform:translate(20px,-34px)} to {transform:translate(760px,10px)}}
+@keyframes wing {from {transform:scaleY(1)} to {transform:scaleY(-.35)}}
+@keyframes car {from {transform:translateX(-160px)} to {transform:translateX(1260px)}}
+@keyframes glow {from {transform:scale(.96)} to {transform:scale(1.08)}}
+@keyframes pin-in {from {opacity:0;translate:0 -30px;scale:.8}}
+@keyframes bob {50% {translate:0 -7px}}
+@keyframes float {50% {transform:translateY(-6px)}}
+@keyframes cursor {0%,100% {transform:none} 45%,60% {transform:translate(-16px,16px)}}
+@keyframes tick {to {transform:rotate(360deg)}}
+@keyframes rush {50% {transform:translateX(-7px);opacity:.5}}
+@keyframes dot {0%,60%,100% {transform:none} 30% {transform:translateY(-5px)}}
+@keyframes arc {0%,100% {opacity:1} 50% {opacity:.35}}
+@keyframes breathe {50% {transform:translateY(-4px)}}
+@keyframes rise {from {opacity:0;translate:0 22px}}
+@keyframes bubble {from {opacity:0;translate:0 10px;scale:.94}}
+@keyframes shine {0%,55% {background-position:130% 0} 100% {background-position:-60% 0}}

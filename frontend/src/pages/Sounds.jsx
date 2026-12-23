@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import Screen from '../components/Screen.jsx'
-import { ModeArt } from '../components/Art.jsx'
+import { ModeArt, ModeSide } from '../components/Art.jsx'
 import SpeakPanel from '../components/SpeakPanel.jsx'
 import { useLessonUnit } from '../components/Lesson.jsx'
 
@@ -44,7 +44,7 @@ export default function Sounds() {
   }
 
   return (
-    <Screen title="Произношение">
+    <Screen title="Произношение" side={<ModeSide path="/sounds" name="Emma" mood="talk" />}>
       <div className="art-band art-band--pink art-band--low"><ModeArt path="/sounds" /></div>
       <p className="sounds__intro">Выбери звук, потом фразу. Послушай образец и скажи её сам: приложение покажет, какие слова прозвучали, и разберёт звуки и ударение.</p>
 

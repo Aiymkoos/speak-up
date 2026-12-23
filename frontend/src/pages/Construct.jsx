@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Screen from '../components/Screen.jsx'
-import { ModeArt } from '../components/Art.jsx'
+import { ModeArt, ModeSide } from '../components/Art.jsx'
 import ChunkBuilder from '../components/ChunkBuilder.jsx'
 import WordOrderMap from '../components/WordOrderMap.jsx'
 import SpeakPanel from '../components/SpeakPanel.jsx'
@@ -158,7 +158,7 @@ export default function Construct({ student, onSessionLost }) {
 
   if (!phrase) {
     return (
-      <Screen title={t('modes.construct.title')}>
+      <Screen title={t('modes.construct.title')} side={<ModeSide path="/construct" />}>
         <Stepper current={1} />
         <form
           className="card"
@@ -236,7 +236,7 @@ export default function Construct({ student, onSessionLost }) {
   }
 
   return (
-    <Screen title={t('modes.construct.title')}>
+    <Screen title={t('modes.construct.title')} side={<ModeSide path="/construct" />}>
       <Stepper current={solved ? 3 : 2} />
 
       <div className="thought">

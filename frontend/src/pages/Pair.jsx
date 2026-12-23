@@ -172,12 +172,12 @@ export default function Pair({ onSessionLost }) {
   }
 
   if (!room) {
-    return <Screen title="Диалог в паре"><Lobby onRoom={open} onSessionLost={onSessionLost} /></Screen>
+    return <Screen title="Диалог в паре" wide><Lobby onRoom={open} onSessionLost={onSessionLost} /></Screen>
   }
 
   if (room.status === 'waiting') {
     return (
-      <Screen title="Диалог в паре">
+      <Screen title="Диалог в паре" side={<Scene id={room.card.id} emoji={room.card.emoji} name={HOSTS[room.card.id]} />}>
         <section className="card pair-wait">
           <div className="art-band"><Scene id={room.card.id} emoji={room.card.emoji} name={HOSTS[room.card.id]} wide /></div>
           <h2>{room.card.title}</h2>

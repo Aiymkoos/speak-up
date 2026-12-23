@@ -56,21 +56,27 @@ const people = walker(250, 484, 0.62, { skin: '#eebd95', hair: '#17110f', top: '
 const front = many(16, (i) => bush(20 + i * 84, 604 - (i % 2) * 5, 0.75 + (i % 3) * 0.12, ['#fff', '#ffb3c1', '#f2b632', ''][i % 4]))
 const plane = G(1010, 96, L('M-150 34C-110 28-70 16-38 8', '#fff', 5, 'opacity=".55" stroke-dasharray="30 12"') + `<g transform="rotate(-14)">${P('M-46 6C-54 2-52-6-42-7H22C36-6 46-1 48 4C44 9 34 10 24 10H-40Z', '#fff')}${P('M-44-6L-58-26H-46L-26-7Z', '#0b6e82')}${P('M-4 4L-26 28H-14L20 5Z', '#c9d6da')}${P('M-2-6L-14-20H-6L14-6Z', '#e3ecee')}${many(6, (i) => C(-18 + i * 9, -1, 1.900, '#37484e'))}${P('M34-3C40-2 44 0 47 3H34Z', '#37484e')}</g>`)
 
+const balloon = (x, y, s, a, b) => G(x, y, `<g class="balloon">${P('M-34 0C-36-52 36-52 34 0C30 22 14 34 9 46H-9C-14 34-30 22-34 0Z', a) + P('M-13-37C-22-10-18 24-5 46H5C18 24 22-10 13-37C5-40-5-40-13-37Z', b) + shade('M34 0C36-36 14-42 6-39C28-20 22 20 4 46H9C14 34 30 22 34 0Z', 0.14) + light('M-24-18C-20-30-12-35-6-36C-16-28-20-16-20-4Z', 0.4) + L('M-8 46L-6 58M8 46L6 58', '#5c3820', 1.500) + R(-8, 58, 16, 11, '#a8683a', 3) + R(-9, 57, 18, 3, '#7a4a28', 1.500)}</g>`, s)
+const birds = G(560, 150, `<g class="birds">${[[0, 0, 1], [26, 12, 0.8], [-24, 15, 0.8], [50, 26, 0.65]].map(([x, y, s], i) => G(x, y, `<g class="wing" style="animation-delay:-${i * 0.17}s">${L('M-11-4Q-5-9 0 0Q5-9 11-4', '#37505a', 2.600)}</g>`, s)).join('')}</g>`)
+
 export const CITY = [
   '<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="var(--sky1)"/><stop offset=".62" stop-color="var(--sky2)"/></linearGradient></defs>',
   R(0, 0, 1240, 600, 'url(#sky)', 0, 'class="sky"'),
   `<g class="stars">${many(46, (i) => C((i * 271) % 1240, 14 + ((i * 97) % 210), 0.8 + (i % 3) * 0.6, '#fff'))}</g>`,
   `<g class="sun">${C(1100, 74, 74, 'var(--sun)', 'opacity=".22"')}${C(1100, 74, 54, 'var(--sun)', 'opacity=".3"')}${C(1100, 74, 36, 'var(--sun)')}</g>`,
   `<g class="clouds">${cloud(250, 74, 0.9)}${cloud(640, 46, 0.65)}${cloud(860, 92, 0.8)}</g>`,
-  mountains, plane, hills, tower, cable, skyline, ground, park, school, tree(474, 464, 0.72), cafe, square, shop, airport,
+  mountains, `<g class="plane">${plane}</g>`, balloon(700, 120, 0.95, '#d8332a', '#ffe1a0'), `<g class="balloon-far">${balloon(452, 92, 0.55, '#0b6e82', '#fff')}</g>`, birds, hills, tower, cable, skyline, ground, park, school, tree(474, 464, 0.72), cafe, square, shop, airport,
   [206, 478, 1008, 1236].map((x) => lamp(x, 490, 0.72)).join(''), people,
-  `<g class="tram">${G(400, 552, tram)}</g>`, G(1096, 558, car('#f2b632')), G(60, 532, car('#5b63c9'), 0.9), front,
+  `<g class="car">${G(60, 532, car('#5b63c9'), 0.9)}</g>`, `<g class="tram">${G(400, 552, tram)}</g>`, G(1096, 558, car('#f2b632')), front,
   // вечер: общий полумрак, поверх него окна и фонари
   '<rect class="dusk" width="1240" height="600"/>',
   `<g class="lights">${lit.map(([x, y, w, h], i) => (i % 5 === 3 ? '' : R(x, y, w, h, '#ffd97a', 1, `opacity="${w > 50 ? 0.4 : 0.92}"`))).join('')}${[206, 478, 1008, 1236].map((x) => C(x + 17, 416, 30, '#ffe28a', 'opacity=".3"') + C(x + 17, 416, 8, '#fff3c4')).join('')}${''}</g>`,
 ].join('')
 
 export const pupil = person(PUPIL)
+
+// Облака за содержимым на широком экране, поле 1440×420.
+export const SKY = `<g class="clouds">${cloud(90, 90, 1.1, 0.9)}${cloud(1330, 150, 1.25, 0.9)}${cloud(1080, 50, 0.7, 0.8)}</g><g class="clouds clouds--back">${cloud(40, 290, 0.8, 0.7)}${cloud(620, 40, 0.8, 0.7)}${cloud(1410, 330, 0.8, 0.7)}</g>`
 
 // Спокойный горизонт внизу остальных экранов ученика, поле 1440×240.
 export const HORIZON = [

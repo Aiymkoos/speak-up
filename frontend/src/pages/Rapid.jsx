@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Screen from '../components/Screen.jsx'
-import { ModeArt, Scene } from '../components/Art.jsx'
+import { ModeSide, ModeArt, Scene } from '../components/Art.jsx'
 import Care from '../components/Care.jsx'
 import Wave from '../components/Wave.jsx'
 import { MicIcon, SpeakerIcon } from '../components/icons.jsx'
@@ -164,7 +164,7 @@ export default function Rapid({ student, onSessionLost }) {
 
   if (phase === 'intro' || !round) {
     return (
-      <Screen title="Быстрый ответ" actions={toggles}>
+      <Screen title="Быстрый ответ" actions={toggles} side={<ModeSide path="/rapid" name="Tom" />}>
         <section className="rapid-intro card">
           <div className="art-band art-band--sun"><ModeArt path="/rapid" /></div>
           <h2>Быстрый ответ</h2>
@@ -194,7 +194,7 @@ export default function Rapid({ student, onSessionLost }) {
     const avg = times.length ? times.reduce((a, b) => a + b, 0) / times.length : null
     const xp = results.reduce((sum, r) => sum + r.xp, 0)
     return (
-      <Screen title="Итоги раунда">
+      <Screen title="Итоги раунда" side={<ModeSide path="/rapid" name="Tom" mood="talk" />}>
         <section className="rapid-summary card">
           <h2>{good >= 6 ? 'Отличная скорость!' : good >= 3 ? 'Хороший темп!' : 'Разогрев засчитан'}</h2>
           <div className="rapid-summary__stats">
@@ -215,8 +215,9 @@ export default function Rapid({ student, onSessionLost }) {
 
   const item = round.items[index]
   const late = left <= 0 && !started
+  const speaker = { id: item.scenario_id, name: item.character, mood: phase === 'ask' ? 'talk' : 'smile' }
   return (
-    <Screen title="Быстрый ответ" actions={toggles}>
+    <Screen title="Быстрый ответ" actions={toggles} side={<Scene key={index} {...speaker} />}>
       <div className="rapid-progress" aria-label={`Реплика ${index + 1} из ${round.items.length}`}>
         {round.items.map((_, i) => (
           <span key={i} className={i < index ? 'rapid-progress__dot rapid-progress__dot--done' : i === index ? 'rapid-progress__dot rapid-progress__dot--now' : 'rapid-progress__dot'} />
@@ -224,7 +225,7 @@ export default function Rapid({ student, onSessionLost }) {
       </div>
 
       <section className="rapid-card card">
-        <div className="rapid-card__art"><Scene id={item.scenario_id} name={item.character} mood={phase === 'ask' ? 'talk' : 'smile'} wide /></div>
+        <div className="rapid-card__art"><Scene {...speaker} wide /></div>
         <div className="rapid-card__scene">{item.title} · {item.character}</div>
         <p className="rapid-card__line" lang="en">
           {item.line}
