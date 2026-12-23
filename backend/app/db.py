@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from threading import Lock
 
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .config import settings
@@ -71,6 +72,27 @@ def _create_and_seed() -> None:
     init_db()
     if settings.seed_demo:
         _seed_if_empty()
+    _fix_rude_name()
+
+
+def _fix_rude_name(student_id: int = 41) -> None:
+    """Разовая правка: ученик 41 вошёл в открытый демо-класс с грубым именем. Меняем только имя, прогресс остаётся."""
+    from .models import Classroom, Student
+    from .names import is_rude
+    from .textutil import name_key
+
+    new = "Бека"
+    try:
+        with SessionLocal() as db:
+            student = db.get(Student, student_id)
+            if student is None or not is_rude(student.name) or db.get(Classroom, student.classroom_id).code != "9A-2026":
+                return
+            if db.query(Student).filter_by(classroom_id=student.classroom_id, name_key=name_key(new)).first():
+                return
+            student.name, student.name_key = new, name_key(new)
+            db.commit()
+    except SQLAlchemyError:
+        pass  # из-за одного имени сайт не должен перестать открываться
 
 
 def get_db() -> Iterator[Session]:

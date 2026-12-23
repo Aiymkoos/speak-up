@@ -463,7 +463,7 @@ export default function DialogPage({ student, onSessionLost }) {
         <div className="composer">
           <div className="composer__task">
             <span className="composer__task-label">Твоя задача:</span> {stepGoal}
-            {misses > 0 && <span role="status"> · Ответ пока не подходит. {misses > 1 ? 'Открой подсказку и попробуй по образцу.' : 'Попробуй ещё раз.'}</span>}
+            {misses > 0 && <span role="status"> · Давай вернёмся к задаче. {misses > 1 ? 'Открой подсказку и попробуй по образцу.' : 'Попробуй ещё раз.'}</span>}
           </div>
 
           <form

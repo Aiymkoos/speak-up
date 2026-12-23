@@ -17,7 +17,7 @@ from sqlalchemy import event, func, select
 
 from app import activity, db as database, security
 from app.main import app
-from app.models import AuthAttempt, Dialog, Student, StudentCode, Teacher
+from app.models import AuthAttempt, Classroom, Dialog, Student, StudentCode, Teacher
 
 if database.engine.dialect.name == "sqlite":
     @event.listens_for(database.engine, "connect")
@@ -58,6 +58,29 @@ class Accounts(unittest.TestCase):
     def enter(self, room, i=0):
         data = self.call("POST", "auth/code", body=dict(class_code=room["class_code"], code=room["students"][i]["code"]))
         return {"X-Student-Token": data["token"]}, data
+
+    def test_rude_names(self):
+        def login(name, status=200):
+            return self.call("POST", "auth/student", status, body=dict(name=name, class_code="9A-2026"))
+
+        for name in ("Boba sex", "СЕКС", "s3x", "s e x", "sexxxx", "Сука", "cука", "fuck you", "қотақбас"):
+            self.assertEqual(login(name, 400)["detail"], "name_rude", name)
+        for name in ("Сексенбай", "Сексен", "Shitova", "Хуснутдин", "Essex", "Бека", "Анна", "Аманкелді", "Себила", "Dickson", "Трахтенберг"):
+            login(name)
+
+    def test_rude_name_fixed_once(self):
+        with database.SessionLocal() as db:
+            room = db.scalar(select(Classroom.id).where(Classroom.code == "9A-2026"))
+            db.query(Student).filter_by(name="Бека").delete()
+            db.add(rude := Student(classroom_id=room, name="Boba sex", name_key="boba sex"))
+            db.commit()
+            uid = rude.id
+            before = set(db.execute(select(Student.id, Student.name).where(Student.id != uid)).all())
+        for _ in range(2):
+            database._fix_rude_name(uid)
+        with database.SessionLocal() as db:
+            self.assertEqual((db.get(Student, uid).name, db.get(Student, uid).name_key), ("Бека", "бека"))
+            self.assertEqual(before, set(db.execute(select(Student.id, Student.name).where(Student.id != uid)).all()))
 
     def test_full_path(self):
         t = self.teacher()

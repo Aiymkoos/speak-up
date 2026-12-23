@@ -17,6 +17,7 @@ from .. import demo, ephemeral
 from ..config import settings
 from ..db import get_db
 from ..models import Classroom, ClassOwner, Student, StudentCode, StudentLevel, TeacherSession
+from ..names import is_rude
 from ..schemas import ClassInfoOut, StudentCodeIn, StudentLoginIn, StudentSessionOut, TeacherLoginIn, TeacherSessionOut
 from ..security import Attempts, hash_password, token_digest
 from ..textutil import clean_name, code_key, name_key, normalize_code, utcnow
@@ -152,6 +153,9 @@ def student_login(body: StudentLoginIn, request: Request, db: Session = Depends(
 
     if owner_of(db, room):
         raise HTTPException(400, detail="code_required")
+    # Только новые имена: тот, кто уже занимается, не должен потерять свой прогресс.
+    if is_rude(name) and not db.scalar(select(Student.id).where(Student.classroom_id == room.id, Student.name_key == name_key(name))):
+        raise HTTPException(400, detail="name_rude")
     if room.code != DEMO_CODE:
         _check_password(db, request, room, name, body.password)
     return open_student_session(db, room, find_or_create_student(db, room, name))
