@@ -106,6 +106,56 @@ class Answers(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(analyze(text)[1], [])
 
+    def test_other_good_answers_fit(self):
+        for scene, index, text in [
+            ("cafe", 0, "Two hot dogs and some fries, please"), ("cafe", 0, "I want eat burger"), ("cafe", 1, "No, I'm fine"), ("cafe", 4, "I'll pay in cash"),
+            ("intro", 0, "Hello Emma! Timur"), ("intro", 3, "Is London big?"), ("school", 0, "My little brother was sick"), ("school", 1, "Not yet"),
+            ("school", 2, "What's the homework?"), ("shop", 0, "My friend has a birthday tomorrow"), ("shop", 1, "I don't know, he is tall"),
+            ("directions", 2, "Can I walk there?"), ("airport", 0, "Paris"), ("airport", 3, "I don't mind"),
+        ]:
+            with self.subTest(text=text):
+                self.assertTrue(intent.fits(scene, index, text, "Timur"))
+        for scene, index, text in [("cafe", 0, "I want to sleep"), ("cafe", 0, "I want a new phone"), ("cafe", 0, "I like pizza"), ("cafe", 1, "pizza please"),
+                                   ("intro", 2, "Seven"), ("airport", 0, "Good morning"), ("shop", 1, "My dog is big")]:
+            with self.subTest(text=text):
+                self.assertFalse(intent.fits(scene, index, text, "Timur"))
+
+    def test_side_question_is_not_an_error(self):
+        step = SCENARIOS_BY_ID["cafe"]["steps"][0]
+        turn = dialog._by_rules(step, "What do you recommend?", "Ana", "cafe", 0)
+        self.assertEqual((turn.fits, turn.aside, turn.errors), (False, True, []))
+        self.assertFalse(dialog._by_rules(step, "My dog is big", "Ana", "cafe", 0).aside)
+
+    def test_corrections_are_right_english(self):
+        for text, fixed in [
+            ("I like it. How much it cost?", "I like it. How much does it cost?"), ("Give me a one soup", "Can I have one soup, please?"),
+            ("How I can go to station?", "How can I go to the station?"), ("I am forget it in home", "I forgot it at home"),
+            ("I looking a present for friend", "I am looking for a present for my friend"), ("How many time it take?", "How much time does it take?"),
+            ("What homework on tomorrow?", "What is the homework for tomorrow?"), ("I want eat burger", "I want to eat a burger"),
+            ("I don't did my homework", "I didn't do my homework"), ("What we must to do?", "What must we do?"), ("Are you like pizza?", "Do you like pizza?"),
+            ("I have two bag", "I have two bags"), ("I no have bags", "I don't have bags"), ("She has 13 years old", "She is 13 years old"),
+            ("He not go to school", "He doesn't go to school"), ("Do you can help me?", "Can you help me?"),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(analyze(text)[0], fixed)
+        for text in ["I want orange juice, please.", "I lost my keys.", "We lost at football yesterday.", "What I like is music.", "When I play football, I am happy.", "I need help.",
+                     "Can I have salad, please?", "What size does your friend wear?", "My friend and I are students.", "Would you like a drink?",
+                     "He works in a bank.", "I have lived here for 12 years.", "I saw him play football."]:
+            with self.subTest(text=text):
+                self.assertEqual(analyze(text)[1], [])
+
+    def test_pair_turns(self):
+        from app.content.pair_cards import PAIR_CARDS
+        from app.routers.pairs import fits_turn
+        for card in PAIR_CARDS:
+            for i, (_, _, hints) in enumerate(card["turns"]):
+                for line in hints:
+                    with self.subTest(card=card["id"], line=line):
+                        self.assertTrue(fits_turn(card["id"], i, line))
+                for line in ["qwe asd", "My dog can fly", "hello hello", "yes yes", "I has two cat", "blah blah blah"]:
+                    with self.subTest(card=card["id"], turn=i, line=line):
+                        self.assertFalse(fits_turn(card["id"], i, line))
+
     def test_samples_use_pupils_own_data(self):
         intro = SCENARIOS_BY_ID["intro"]
         turn = dialog._by_rules(intro["steps"][1], "I have 12 years", "Аружан Т.", "intro", 1)

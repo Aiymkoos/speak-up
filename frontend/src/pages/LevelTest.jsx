@@ -1,3 +1,4 @@
+import { Scene } from '../components/Art.jsx'
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { go } from '../router.js'
@@ -49,6 +50,7 @@ export default function LevelTest({ student, onLevel }) {
   return (
     <main className="screen level-test">
       <section className="card">
+        <div className="art-band art-band--low"><Scene id="intro" name="Emma" mood="talk" wide /></div>
         {!done ? (
           <>
             <div className="level-test__track" role="progressbar" aria-label="Вопросы" aria-valuemin={0} aria-valuemax={QUESTIONS.length} aria-valuenow={index}>

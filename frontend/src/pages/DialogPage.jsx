@@ -4,6 +4,8 @@ import Screen from '../components/Screen.jsx'
 import HintLadder from '../components/HintLadder.jsx'
 import DialogReview from '../components/DialogReview.jsx'
 import Confetti from '../components/Confetti.jsx'
+import { Scene } from '../components/Art.jsx'
+import { hostOf } from '../art/places.js'
 import SpeakPal from '../components/SpeakPal.jsx'
 import Care from '../components/Care.jsx'
 import { recordProgress } from '../progress.js'
@@ -18,12 +20,12 @@ import { useLessonScenarios } from '../components/Lesson.jsx'
 const IDLE_NUDGE_MS = 12000
 
 const SCENARIO_META = {
-  intro: { emoji: '👋', badge: '5 реплик · Знакомство', accent: 'teal' },
-  cafe: { emoji: '🍔', badge: '5 реплик · Еда и заказ', accent: 'mango' },
-  school: { emoji: '🎒', badge: '4 реплики · Учёба', accent: 'blue' },
-  shop: { emoji: '👕', badge: '4 реплики · Покупки', accent: 'coral' },
-  directions: { emoji: '🗺️', badge: '4 реплики · В городе', accent: 'mint' },
-  airport: { emoji: '✈️', badge: '4 реплики · Путешествие', accent: 'sky' },
+  intro: '5 реплик · Знакомство',
+  cafe: '5 реплик · Еда и заказ',
+  school: '4 реплики · Учёба',
+  shop: '4 реплики · Покупки',
+  directions: '4 реплики · В городе',
+  airport: '4 реплики · Путешествие',
 }
 
 export default function DialogPage({ student, onSessionLost }) {
@@ -282,7 +284,7 @@ export default function DialogPage({ student, onSessionLost }) {
 
   if (!session) {
     return (
-      <Screen title={t('modes.dialog.title')}>
+      <Screen title={t('modes.dialog.title')} wide>
         <div className="scenarios-intro">
           <h2 className="section-title">{t('dialog.title')}</h2>
           <p className="muted">
@@ -298,7 +300,6 @@ export default function DialogPage({ student, onSessionLost }) {
         )}
         <section className="topic-maker card">
           <div className="topic-maker__head">
-            <span className="topic-maker__icon" aria-hidden="true">✍️</span>
             <div>
               <h3>Своя тема</h3>
               <p className="muted small">Напиши, о чём хочешь поговорить, по-русски или по-казахски. Соберём диалог с подсказками.</p>
@@ -317,7 +318,7 @@ export default function DialogPage({ student, onSessionLost }) {
               {offer.source === 'pack' ? (
                 <>
                   <p>Готового диалога именно про «{offer.topic}» пока нет. Самый похожий:</p>
-                  <p className="topic-offer__pick"><span aria-hidden="true">{offer.emoji}</span> <b>{offer.title}</b> — {offer.goal}</p>
+                  <p className="topic-offer__pick"><b>{offer.title}</b> — {offer.goal}</p>
                   <div className="topic-offer__actions">
                     <button type="button" className="button button--primary" disabled={making} onClick={() => createTopic(offer.topic, offer.pack)}>Начать «{offer.title}»</button>
                     <button type="button" className="button" disabled={making} onClick={() => createTopic(offer.topic, 'generic')}>Общий разговор на мою тему</button>
@@ -346,7 +347,7 @@ export default function DialogPage({ student, onSessionLost }) {
               <span className="muted small">Мои темы:</span>
               {mine.map((m) => (
                 <button key={m.id} type="button" className="link-button" onClick={() => begin(m.id)} disabled={Boolean(starting)}>
-                  {m.emoji || '💬'} {m.title}
+                  {m.title}
                 </button>
               ))}
             </div>
@@ -357,18 +358,17 @@ export default function DialogPage({ student, onSessionLost }) {
         {scenarios && (
           <div className="scenario-grid">
             {[...scenarios].sort((a, b) => lessonIds.includes(b.id) - lessonIds.includes(a.id)).map((s) => {
-              const meta = SCENARIO_META[s.id] || { emoji: '💬', badge: 'Диалог', accent: 'teal' }
               return (
                 <button
                   key={s.id}
                   type="button"
-                  className={`scenario scenario--${meta.accent}`}
+                  className="scenario"
                   onClick={() => begin(s.id)}
                   disabled={Boolean(starting)}
                 >
                   <div className="scenario__head">
-                    <span className="scenario__emoji" aria-hidden="true">{meta.emoji}</span>
-                    <span className="scenario__badge">{lessonIds.includes(s.id) ? '📘 По теме урока' : meta.badge}</span>
+                    <Scene id={s.id} name={hostOf(s.id)} />
+                    <span className={lessonIds.includes(s.id) ? 'scenario__badge scenario__badge--lesson' : 'scenario__badge'}>{lessonIds.includes(s.id) ? 'По теме урока' : SCENARIO_META[s.id] || 'Диалог'}</span>
                   </div>
                   <span className="scenario__title">{s.title}</span>
                   <span className="scenario__goal">{s.goal}</span>
@@ -386,7 +386,6 @@ export default function DialogPage({ student, onSessionLost }) {
   }
 
   const { scenario } = session
-  const meta = SCENARIO_META[scenario.id] || { emoji: scenario.emoji || '💬' }
 
   if (review) {
     return (
@@ -407,14 +406,16 @@ export default function DialogPage({ student, onSessionLost }) {
   )
 
   return (
-    <Screen title={scenario.title} back={null} actions={soundToggle}>
-      <div className="chat-head">
-        <div className="avatar" aria-hidden="true">{meta.emoji}</div>
-        <div>
+    <Screen title={scenario.title} back={null} actions={soundToggle} wide>
+      <div className="stage">
+      <div className={done || messages.at(-1)?.role === 'ai' ? 'stage__scene stage__scene--talk' : 'stage__scene'}>
+        <Scene id={scenario.id} emoji={scenario.emoji} name={scenario.character} mood={done || messages.at(-1)?.role === 'ai' ? 'talk' : 'smile'} />
+        <div className="chat-head">
           <div className="chat-head__name">{scenario.character} · {scenario.ai_role}</div>
-          <div className="muted small">{scenario.goal}</div>
+          <div className="small">{scenario.goal}</div>
         </div>
       </div>
+      <div className="stage__talk">
 
       <div className="progress" aria-label={t('dialog.step', { n: Math.min(step + 1, session.total_steps), total: session.total_steps })}>
         {Array.from({ length: session.total_steps }, (_, i) => (
@@ -453,7 +454,7 @@ export default function DialogPage({ student, onSessionLost }) {
             <Confetti />
             {t('dialog.finished')}
           </p>
-          <div className="achievement"><SpeakPal mood="celebrate" /><div><strong>Вот это разговор!</strong><p>{earned ? '+20 очков в твою коллекцию' : 'Ты дошёл до конца диалога.'}</p></div><span aria-hidden="true">✦</span></div>
+          <div className="achievement"><SpeakPal name={scenario.character} /><div><strong>Вот это разговор!</strong><p>{earned ? '+20 очков в твою коллекцию' : 'Ты дошёл до конца диалога.'}</p></div></div>
           <button type="button" className="button button--primary button--block" onClick={openReview}>
             {t('dialog.toReview')}
           </button>
@@ -527,6 +528,8 @@ export default function DialogPage({ student, onSessionLost }) {
           </button>
         </div>
       )}
+      </div>
+      </div>
     </Screen>
   )
 }

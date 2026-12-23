@@ -75,7 +75,7 @@
 }
 
 /* --- «Главное» --- */
-.overview {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px;align-items:start}
+.overview {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px;align-items:start}
 .overview .card {margin:0;padding:20px}
 .overview__help {grid-column:1/-1}
 .overview h2,.access h2,.card__head h2,.new-class h2 {font-size:21px;margin:0 0 10px}
@@ -116,7 +116,7 @@
 .page .screen--home .mode__text {font-size:15px;line-height:1.4;margin:0}
 .page .screen--home .mode__time {font-size:13px;margin-top:2px}
 .page .weeks,.page .roster {font-variant-numeric:tabular-nums}
-.page .journey__track {background:#e6e4f7}
+.page .journey__track {background:#d5e8ec}
 .page .screen--home .hero-card.today {padding:clamp(20px,3vw,34px)}
 .page .hero-card.today .greeting {margin:6px 0 18px}
 .league__row:not(:has(.league__place)) {grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name score" "meta score"}

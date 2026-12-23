@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import Screen from '../components/Screen.jsx'
+import { CityArt } from '../components/Art.jsx'
 import LangSwitch from '../components/LangSwitch.jsx'
 import { api, teacherHeaders } from '../api.js'
 import { errorText } from '../strings.js'
@@ -118,6 +119,7 @@ export default function Classes({ teacher, onOpen, onToken, onLogout }) {
         <button type="button" className="link-button" onClick={onLogout}>Выйти</button>
       </>
     )}>
+      <div className="classes-city"><CityArt fit="xMidYMax slice" /></div>
       {error && <div className="notice notice--error"><span>{error}</span><button type="button" className="button" onClick={load}>Повторить</button></div>}
       {!classes && !error && <p className="muted">Загрузка…</p>}
       {form === 'password' && <PasswordForm teacher={teacher} onToken={onToken} onClose={() => setForm('')} />}

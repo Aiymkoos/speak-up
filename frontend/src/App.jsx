@@ -13,6 +13,7 @@ import LevelTest from './pages/LevelTest.jsx'
 import Rapid from './pages/Rapid.jsx'
 import Pair from './pages/Pair.jsx'
 import Sounds from './pages/Sounds.jsx'
+import { Horizon } from './components/Art.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 
 // Учитель открыл сайт по обычной ссылке (#/): сразу показываем его панель, а не форму входа.
@@ -49,6 +50,8 @@ function Page({ route }) {
     go(value.new ? '/level' : '/')
   }
   const onTeacherLogin = (value) => {
+    // Новый вход начинается с «Главного», а не с вкладки прошлого класса.
+    tabStorage.setItem(TAB_KEY, 'main')
     updateTeacher(value)
     go('/teacher')
   }
@@ -118,16 +121,10 @@ export default function App() {
   if (/^\/join\/./.test(route)) readInvite()
   return (
     <>
-      {/* Декоративные фигуры на фоне */}
-      <div className="backdrop" aria-hidden="true">
-        <span className="shape shape--1" />
-        <span className="shape shape--2" />
-        <span className="shape shape--3" />
-        <span className="shape shape--4" />
-      </div>
       <ErrorBoundary>
         <div className="page" data-role={route === '/teacher' ? 'teacher' : 'student'} key={route + lang}>
           <Page route={route} />
+          {route !== '/teacher' && <Horizon />}
         </div>
       </ErrorBoundary>
     </>

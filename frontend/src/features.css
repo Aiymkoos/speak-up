@@ -202,11 +202,11 @@
 .hero-card.today .greeting {max-width:none;margin:8px 0 14px}
 .today__list {list-style:none;margin:0 0 20px;padding:0;display:grid;gap:8px;max-width:640px}
 .today__item {display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 14px;border-radius:16px;background:rgba(255,255,255,.14)}
-.today__item--next {background:#fff;color:#171835}
+.today__item--next {background:#fff;color:#0b3440}
 .today__mark {width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:850;background:rgba(255,255,255,.2);color:inherit}
-.today__item--next .today__mark {background:#5145cb;color:#fff}
-.today__item--done .today__mark {background:#fff;color:#392ea8}
-.today__link {background:none;border:0;padding:4px 0;font:inherit;font-weight:700;font-size:16px;color:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(120,112,224,.6);text-underline-offset:3px}
+.today__item--next .today__mark {background:#0b6e82;color:#fff}
+.today__item--done .today__mark {background:#fff;color:#084f5e}
+.today__link {background:none;border:0;padding:4px 0;font:inherit;font-weight:700;font-size:16px;color:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(11,110,130,.45);text-underline-offset:3px}
 .today__item--done .today__link {font-weight:500;text-decoration:line-through}
 .today__note {font-size:14px;color:inherit;white-space:nowrap}
 .hero-card.today .today__go {font-size:17px;padding:15px 26px}

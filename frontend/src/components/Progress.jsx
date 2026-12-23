@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { api, teacherHeaders } from '../api.js'
 import { plural } from '../format.js'
+import { PupilFace } from './Art.jsx'
+import { Icon } from './icons.jsx'
+
+const BADGE_ICONS = { first_dialog: 'chat', phrases50: 'puzzle', streak3: 'flame', streak7: 'medal', goals5: 'target', rapid10: 'bolt', pair: 'users' }
 
 const dialogsWord = (n) => plural(n, ['диалог', 'диалога', 'диалогов'])
 const pointsWord = (n) => plural(n, ['очко', 'очка', 'очков'])
@@ -31,7 +35,7 @@ export function ProgressPanel({ onLogout }) {
   return (
     <section className="journey progress-panel" aria-label="Твой прогресс">
       <div className="progress-panel__hero">
-        <span className="progress-panel__avatar" aria-hidden="true">{level.emoji}</span>
+        <span className="progress-panel__avatar" aria-hidden="true"><PupilFace /><b>{level.n}</b></span>
         <div className="progress-panel__level">
           <span className="journey__eyebrow">ТВОЁ ЗВАНИЕ · {data.xp} {pointsWord(data.xp).toUpperCase()}</span>
           <h2>{level.title}</h2>
@@ -41,7 +45,7 @@ export function ProgressPanel({ onLogout }) {
           <p>{level.next ? `До звания «${level.next_title}»: ${level.next - data.xp} ${pointsWord(level.next - data.xp)}` : 'Высшее звание!'}</p>
         </div>
         <div className={data.streak_today ? 'streak streak--on' : 'streak'}>
-          <span className="streak__flame" aria-hidden="true">🔥</span>
+          <span className="streak__flame" aria-hidden="true"><Icon name="flame" size={30} /></span>
           <strong>{data.streak}</strong>
           <span>{plural(data.streak, ['день', 'дня', 'дней'])} подряд</span>
           <small>{data.streak_today ? 'Сегодня засчитан' : data.streak ? 'Позанимайся сегодня, чтобы не прервать' : 'Начни серию сегодня'}</small>
@@ -62,7 +66,7 @@ export function ProgressPanel({ onLogout }) {
         {data.badges.map((b) => (
           <button type="button" key={b.id} aria-pressed={badge?.id === b.id} className={b.earned ? 'badge-item badge-item--earned' : 'badge-item'}
             onClick={() => setBadge(badge?.id === b.id ? null : b)}>
-            <span aria-hidden="true">{b.emoji}</span>{b.title}
+            <span className="badge-item__coin" aria-hidden="true"><Icon name={BADGE_ICONS[b.id]} size={26} /></span>{b.title}
           </button>
         ))}
       </div>
@@ -98,9 +102,9 @@ export function League({ teacher }) {
         <div>
           <span className="journey__eyebrow">{data.total_classes < 2 ? `ИТОГИ НЕДЕЛИ · ОСТАЛОСЬ ${left}` : `ЛИГА НЕДЕЛИ · ОСТАЛОСЬ ${left}`}</span>
           <h2>{data.total_classes < 2 ? 'Неделя класса' : data.place ? `${data.place} место из ${data.total_classes}` : 'Лига классов'}</h2>
-          {data.total_classes > 1 && <p className="muted small">Место считается по очкам на одного ученика за неделю, поэтому маленький класс может обогнать большой.</p>}
+          {data.total_classes > 1 && <p className="muted small">Неделя идёт с понедельника. Место считается по очкам на одного ученика, поэтому маленький класс может обогнать большой.</p>}
         </div>
-        <span className="league__cup" aria-hidden="true">{data.total_classes < 2 ? '🎯' : data.place === 1 ? '🏆' : data.place === 2 ? '🥈' : data.place === 3 ? '🥉' : '🏁'}</span>
+        <span className="league__cup" aria-hidden="true"><Icon name={data.total_classes < 2 ? 'target' : 'cup'} size={34} /></span>
       </div>
 
       <ol className="league__table">
@@ -116,7 +120,7 @@ export function League({ teacher }) {
 
       <div className="challenge">
         <div className="challenge__head">
-          <b>⚔️ {c.title}</b>
+          <b>{c.title}</b>
           <span>{c.done}/{c.target}</span>
         </div>
         <p>Весь класс проводит {c.target} {dialogsWord(c.target)} за неделю, по {c.per_student} на каждого. Считаются ролевые диалоги и разговоры в парах.</p>

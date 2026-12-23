@@ -44,6 +44,15 @@ class Phrases(unittest.TestCase):
                     self.assertNotIn(trap.text, right)
                 self.assertTrue(phrase.distractors, "нет ловушек")
 
+    def test_who_did_it(self):
+        for text, english in {
+            "Мне подарили котёнка": "I got a kitten.", "Брату подарили велосипед": "My brother got a bike.", "Мама подарила мне книгу": "My mother gave me a book.",
+            "Маған велосипед сыйлады": "I got a bike.", "Мы вчера проиграли в футбол": "We lost at football yesterday.", "Мы проиграли": "We lost.",
+            "Мой брат играет в телефон весь день": "My brother plays games on his phone all day.", "Сен қайда барасың?": "Where are you going?",
+        }.items():
+            with self.subTest(text=text):
+                self.assertEqual(find_phrase(text)[0].target, english)
+
     def test_nonsense(self):
         for text in NONSENSE:
             with self.subTest(text=text):

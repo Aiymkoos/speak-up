@@ -9,6 +9,7 @@ import './studio.css'
 import './voice.css'
 import './features.css'
 import './classes.css'
+import './city.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

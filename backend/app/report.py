@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import activity
-from .models import Classroom, Dialog, ErrorRecord, PairRoom, PhraseAttempt, RapidAttempt, Student
+from .models import Classroom, ErrorRecord, PhraseAttempt, RapidAttempt, Student
 from .textutil import utcnow
 from .xlsx import workbook
 
@@ -57,20 +57,12 @@ def build(db: Session, room: Classroom, days: int) -> dict:
     phrases_ok = counted(PhraseAttempt.student_id, PhraseAttempt.created_at, PhraseAttempt.ok.is_(True))
     # Точность — доля фраз, собранных верно с первого раза: исправленная ошибка её не поднимает.
     first_try = counted(PhraseAttempt.student_id, PhraseAttempt.created_at, activity.first_try(ids))
-    dialogs = counted(Dialog.student_id, Dialog.started_at, Dialog.completed.is_(True))
+    talks = activity.talk_events(db, ids, since)
+    dialogs = Counter(sid for sid, _, _ in talks)  # все завершённые: с персонажем и в парах
+    pairs = Counter(sid for sid, kind, _ in talks if kind == "pair")  # из них в парах
     rapid = counted(RapidAttempt.student_id, RapidAttempt.created_at)
     rapid_ok = counted(RapidAttempt.student_id, RapidAttempt.created_at,
                        RapidAttempt.ok.is_(True), RapidAttempt.in_time.is_(True))
-
-    pairs: Counter = Counter()
-    query = select(PairRoom.host_id, PairRoom.guest_id).where(
-        PairRoom.classroom_id == room.id, PairRoom.status == "done", PairRoom.finished_at.is_not(None))
-    if since is not None:
-        query = query.where(PairRoom.finished_at >= since)
-    for host, guest in db.execute(query):
-        pairs[host] += 1
-        if guest:
-            pairs[guest] += 1
 
     query = select(ErrorRecord.student_id, ErrorRecord.category).where(ErrorRecord.student_id.in_(ids))
     if since is not None:
@@ -138,7 +130,7 @@ def build(db: Session, room: Classroom, days: int) -> dict:
                               len(s.tasks) * sum(1 for r in results.values() if s.id in r)))
         for s in sheets
     ]
-    active = sum(1 for r in rows if r["phrases"] or r["dialogs"] or r["rapid"] or r["pairs"])
+    active = sum(1 for r in rows if r["phrases"] or r["dialogs"] or r["rapid"])
     local_now = now + activity.SCHOOL_TZ
     return dict(
         class_code=room.code,
@@ -155,7 +147,7 @@ def build(db: Session, room: Classroom, days: int) -> dict:
             accuracy=_pct(sum(first_try.values()), sum(phrases.values())),
             dialogs=sum(dialogs.values()),
             rapid=sum(rapid.values()),
-            pairs=sum(pairs.values()) // 2,
+            pairs=sum(pairs.values()),
             errors=sum(class_errors.values()),
         ),
         students=rows,
@@ -181,12 +173,12 @@ def to_xlsx(report: dict) -> bytes:
         ["Фраз собрано верно", t["phrases_ok"]],
         ["Собрано с первого раза, %", t["accuracy"] if t["accuracy"] is not None else "—"],
         ["Диалогов завершено", t["dialogs"]],
+        ["Из диалогов — в парах", t["pairs"]],
         ["Быстрых ответов", t["rapid"]],
-        ["Диалогов в парах", t["pairs"]],
         ["Ошибок найдено", t["errors"]],
     ]
     students = [["Ученик", "Попыток фраз", "Фраз верно", "С первого раза, %", "Диалоги", "Быстрые ответы",
-                 "Вовремя и по теме", "Диалоги в парах", "Ошибки", "Частая ошибка",
+                 "Вовремя и по теме", "Из диалогов — в парах", "Ошибки", "Частая ошибка",
                  "ДЗ сдано", "ДЗ выдано", "ДЗ, % верных", "Очки за период", "Последний вход"]]
     for r in report["students"]:
         students.append([

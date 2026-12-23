@@ -14,8 +14,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import grammar
-from ..content.pair_cards import PAIR_CARDS, PAIR_CARDS_BY_ID
+from .. import grammar, intent
+from ..content.pair_cards import PAIR_CARDS, PAIR_CARDS_BY_ID, PAIR_CHECKS
 from ..db import get_db
 from ..dialog import pick_top_errors
 from ..models import ErrorRecord, PairMessage, PairRoom, Student
@@ -173,6 +173,20 @@ def _review(messages: list[PairMessage], student_id: int, partner: str | None) -
                 top_errors=[e.model_dump() for e in top], praise=praise, partner=partner)
 
 
+def fits_turn(card_id: str, index: int, text: str) -> bool:
+    """Реплика по смыслу подходит к своей задаче. Ошибки в грамматике здесь не мешают: о них скажет разбор."""
+    value = intent.clean(text)
+    words = value.split()
+    if len(set(words)) < 2:  # «yes yes», «hello hello»
+        return False
+    check = PAIR_CHECKS[card_id][index]
+    if check == "food":
+        return intent.ordered(value, intent.FOOD)
+    if check == "drink":
+        return intent.ordered(value, intent.DRINK) or bool(re.match(r"no\b|nothing\b|just water", value))
+    return re.search(rf"(?<![\w'])(?:{check})", value) is not None
+
+
 @router.post("/{room_id}/say")
 def say(room_id: int, body: SayIn, student: Student = Depends(current_student), db: Session = Depends(get_db)) -> dict:
     room = _get_room(db, room_id, student)
@@ -188,6 +202,12 @@ def say(room_id: int, body: SayIn, student: Student = Depends(current_student), 
     if CYRILLIC.search(text) or len(ENGLISH.findall(text)) < 2:
         db.add(PairMessage(room_id=room.id, student_id=student.id, text=text, ok=False, errors=[]))
         _moderate(db, room, f"{student.name}, скажи это по-английски, хотя бы два слова. Например: «{turns[accepted][2][0]}»")
+        db.commit()
+        return state(room.id, student, db)
+
+    if not fits_turn(room.card, accepted, text):
+        db.add(PairMessage(room_id=room.id, student_id=student.id, text=text, ok=False, errors=[]))
+        _moderate(db, room, f"{student.name}, это не к месту. Задача: {turns[accepted][1]}. Например: «{turns[accepted][2][0]}»")
         db.commit()
         return state(room.id, student, db)
 

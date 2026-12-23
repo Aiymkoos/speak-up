@@ -64,18 +64,30 @@ def events(db: Session, student_ids: list[int], since: datetime | None = None) -
             counted.add(key)
             out.append((sid, "phrase", when))
 
-    query = select(Dialog.student_id, Dialog.finished_at, Dialog.started_at).where(
-        Dialog.student_id.in_(student_ids), Dialog.completed.is_(True))
-    for sid, finished, started in db.execute(query):
-        when = finished or started
-        if not since or when >= since:
-            out.append((sid, "dialog", when))
+    out += talk_events(db, student_ids, since)
 
     query = select(RapidAttempt.student_id, RapidAttempt.created_at).where(
         RapidAttempt.student_id.in_(student_ids), RapidAttempt.ok.is_(True), RapidAttempt.in_time.is_(True))
     if since:
         query = query.where(RapidAttempt.created_at >= since)
     out += [(sid, "rapid", when) for sid, when in db.execute(query)]
+    return out
+
+
+def talk_events(db: Session, student_ids: list[int], since: datetime | None = None) -> list[tuple[int, str, datetime]]:
+    """Диалоги учеников: только завершённые, с персонажем («dialog») и в паре («pair»). Время — когда закончили.
+
+    Все экраны считают диалоги здесь, поэтому у ученика, учителя, в отчёте и в лиге числа сходятся.
+    """
+    if not student_ids:
+        return []
+    out: list[tuple[int, str, datetime]] = []
+    query = select(Dialog.student_id, Dialog.finished_at, Dialog.started_at).where(
+        Dialog.student_id.in_(student_ids), Dialog.completed.is_(True))
+    for sid, finished, started in db.execute(query):
+        when = finished or started
+        if not since or when >= since:
+            out.append((sid, "dialog", when))
 
     query = select(PairRoom.host_id, PairRoom.guest_id, PairRoom.finished_at).where(
         PairRoom.status == "done", PairRoom.finished_at.is_not(None),

@@ -17,7 +17,7 @@ from sqlalchemy import event, func, select
 
 from app import activity, db as database, security
 from app.main import app
-from app.models import AuthAttempt, Student, StudentCode, Teacher
+from app.models import AuthAttempt, Dialog, Student, StudentCode, Teacher
 
 if database.engine.dialect.name == "sqlite":
     @event.listens_for(database.engine, "connect")
@@ -236,6 +236,38 @@ class Accounts(unittest.TestCase):
             ids = [s["id"] for s in room["students"]]
             self.assertEqual(db.scalar(select(func.count()).select_from(Student).where(Student.id.in_(ids))), 0)
             self.assertEqual(db.scalar(select(func.count()).select_from(StudentCode).where(StudentCode.student_id.in_(ids))), 0)
+
+    def test_dialog_numbers_agree(self):
+        """Ученики, карточка, отчёт и лига считают одно и то же: завершённые диалоги с персонажем и в парах."""
+        t = self.teacher()
+        room, th = self.room(t, ["А", "Б", "В"])
+        a, me = self.enter(room, 0)
+        b, _ = self.enter(room, 1)
+        self.call("POST", "dialog/start", headers=a, body=dict(student_id=me["student_id"], scenario_id="cafe"))  # начат и брошен
+        done = self.call("POST", "dialog/start", headers=a, body=dict(student_id=me["student_id"], scenario_id="cafe"))["dialog_id"]
+        with database.SessionLocal() as db:
+            row = db.get(Dialog, done)
+            row.completed, row.finished_at = True, activity.utcnow()
+            db.commit()
+        card = self.call("GET", "pairs/cards", headers=a)[0]
+        pair = self.call("POST", "pairs", headers=a, body=dict(card=card["id"], role=card["turns"][0][0] if "turns" in card else 0))
+        self.call("POST", "pairs/join", headers=b, body=dict(code=pair["code"]))
+        path = f"pairs/{pair['id']}"
+        state = self.call("POST", path + "/say", headers=a, body=dict(text="Bananas are yellow"))
+        self.assertEqual(state["step"], 0)
+        self.assertIn("не к месту", [m["text"] for m in state["messages"] if m["moderator"]][-1])
+        for i in range(state["total"]):
+            who = a if self.call("GET", path, headers=a)["my_turn"] else b
+            state = self.call("POST", path + "/say", headers=who, body=dict(text=self.call("GET", path, headers=who)["hints"][0]))
+        self.assertEqual(state["status"], "done")
+        code = room["class_code"]
+        stats = self.call("GET", f"teacher/class/{code}/stats", headers=th)
+        report = self.call("GET", f"teacher/class/{code}/report?days=7", headers=th)
+        self.assertEqual((stats["totals"]["dialogs"], report["totals"]["dialogs"], report["totals"]["pairs"]), (3, 3, 2))
+        mine = next(s for s in stats["students"] if s["id"] == me["student_id"])
+        self.assertEqual((mine["dialogs"], next(s for s in report["students"] if s["id"] == me["student_id"])["dialogs"]), (2, 2))
+        league = self.call("GET", "league", headers=a)
+        self.assertEqual(next(r for r in league["table"] if r["mine"])["dialogs"], 3)
 
     def test_homework(self):
         t = self.teacher()

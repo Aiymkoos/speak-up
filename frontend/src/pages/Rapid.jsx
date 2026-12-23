@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Screen from '../components/Screen.jsx'
+import { ModeArt, Scene } from '../components/Art.jsx'
 import Care from '../components/Care.jsx'
 import Wave from '../components/Wave.jsx'
 import { MicIcon, SpeakerIcon } from '../components/icons.jsx'
@@ -165,7 +166,7 @@ export default function Rapid({ student, onSessionLost }) {
     return (
       <Screen title="Быстрый ответ" actions={toggles}>
         <section className="rapid-intro card">
-          <span className="rapid-intro__icon" aria-hidden="true">⚡</span>
+          <div className="art-band art-band--sun"><ModeArt path="/rapid" /></div>
           <h2>Быстрый ответ</h2>
           <p>
             Собеседник скажет реплику, а у тебя будет <b>{student.level === 'A1' ? 7 : student.level === 'B1' ? 5 : 6} секунд</b>, чтобы начать отвечать.
@@ -223,6 +224,7 @@ export default function Rapid({ student, onSessionLost }) {
       </div>
 
       <section className="rapid-card card">
+        <div className="rapid-card__art"><Scene id={item.scenario_id} name={item.character} mood={phase === 'ask' ? 'talk' : 'smile'} wide /></div>
         <div className="rapid-card__scene">{item.title} · {item.character}</div>
         <p className="rapid-card__line" lang="en">
           {item.line}

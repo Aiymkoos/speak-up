@@ -177,7 +177,7 @@ def turn(body: DialogTurnIn, user: Student = Depends(current_student), db: Sessi
 
     result = logic.evaluate_turn(scenario, body.step_index, body.student_text, body.level, body.history, student.name)
 
-    if not result.fits:
+    if not result.fits and not result.aside:
         step = steps[body.step_index]
         example = logic.personalize(step["full"], student.name)
         result.errors.insert(0, ErrorItem(category="context", student_text=body.student_text,

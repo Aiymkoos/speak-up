@@ -60,6 +60,7 @@ class TurnResult:
     fits: bool
     reaction: str
     errors: list[ErrorItem]
+    aside: bool = False  # не по задаче, но к месту: персонаж ответил, ошибки нет
 
 
 class _LLMTurn(BaseModel):
@@ -105,7 +106,8 @@ def _by_rules(step: dict, text: str, name: str, scenario_id: str, index: int) ->
     reaction = step["reprompt"]
     if fits:
         reaction = intent.reply_to(step["ai"], text) or random.choice(step["reactions"])
-    return TurnResult(fits, personalize(reaction, name), errors)
+    aside = None if fits else intent.side_reply(scenario_id, index, text)
+    return TurnResult(fits, personalize(aside or reaction, name), errors, bool(aside))
 
 
 def evaluate_turn(
@@ -137,7 +139,8 @@ def evaluate_turn(
 
     natural = personalize(step["samples"][0], name)
     errors = [e if e.natural else e.model_copy(update={"natural": natural}) for e in result.errors[:2]]
-    return TurnResult(result.fits_step, result.reaction.strip(), errors)
+    aside = not result.fits_step and bool(intent.side_reply(scenario["id"], step_index, text))
+    return TurnResult(result.fits_step, result.reaction.strip(), errors, aside)
 
 
 def build_hint(scenario: dict, step_index: int, hint_level: int, name: str) -> DialogHintOut:

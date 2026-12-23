@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Study } from '../components/Practice.jsx'
 import { api } from '../api.js'
 import { errorText, t } from '../strings.js'
 import { go } from '../router.js'
 import LangSwitch from '../components/LangSwitch.jsx'
 import { plural } from '../format.js'
+import { CityArt, ModeArt } from '../components/Art.jsx'
+import { tabStorage } from '../session.js'
 import { League, ProgressPanel } from '../components/Progress.jsx'
 import { LessonCard, startLessonDialog, useLessonUnit } from '../components/Lesson.jsx'
 
@@ -15,12 +17,50 @@ const LEVELS = [
 ]
 
 const MODES = [
-  { path: '/construct', icon: '🧩', title: 'Мысль → фраза', time: '2–3 минуты', text: 'Напиши мысль по-казахски или по-русски и собери её по-английски из блоков' },
-  { path: '/dialog', icon: '💬', title: 'Разговор', time: '5 минут', text: 'Поговори с персонажем в кафе, в поездке, в школе. Подсказки рядом' },
-  { path: '/rapid', icon: '⚡', title: 'Быстрый ответ', time: '2 минуты', text: 'Собеседник говорит реплику, а у тебя несколько секунд, чтобы начать отвечать' },
-  { path: '/pair', icon: '🤝', title: 'Диалог в паре', time: '5 минут', text: 'Создай пару, дай код однокласснику и говорите по ролям' },
-  { path: '/sounds', icon: '🎙️', title: 'Звуки и ударение', time: '3 минуты', text: 'Скажи фразу и посмотри разбор по словам: th, w и v, ударение' },
+  { path: '/construct', title: 'Мысль → фраза', time: '2–3 минуты', text: 'Напиши мысль по-казахски или по-русски и собери её по-английски из блоков' },
+  { path: '/dialog', title: 'Разговор', time: '5 минут', text: 'Поговори с персонажем в кафе, в поездке, в школе. Подсказки рядом' },
+  { path: '/rapid', title: 'Быстрый ответ', time: '2 минуты', text: 'Собеседник говорит реплику, а у тебя несколько секунд, чтобы начать отвечать' },
+  { path: '/pair', title: 'Диалог в паре', time: '5 минут', text: 'Создай пару, дай код однокласснику и говорите по ролям' },
+  { path: '/sounds', title: 'Звуки и ударение', time: '3 минуты', text: 'Скажи фразу и посмотри разбор по словам: th, w и v, ударение' },
 ]
+
+// Места на карте: нажатие сразу начинает разговор. Координаты в процентах от рисунка.
+const PLACES = [
+  { id: 'intro', title: 'Знакомство', x: 8.6, y: 53 },
+  { id: 'school', title: 'В школе', x: 26.6, y: 30 },
+  { id: 'cafe', title: 'Кафе', x: 46.8, y: 44 },
+  { id: 'directions', title: 'Спросить дорогу', x: 62, y: 56 },
+  { id: 'shop', title: 'Магазин', x: 73.5, y: 40 },
+  { id: 'airport', title: 'Аэропорт', x: 89, y: 57 },
+]
+
+function City({ lesson }) {
+  const box = useRef(null)
+  const here = PLACES.find((p) => lesson.includes(p.id)) || PLACES[2]
+  // На телефоне город шире экрана: сразу показываем место, куда зовём.
+  useEffect(() => {
+    const el = box.current
+    if (el) el.scrollLeft = (el.scrollWidth * here.x) / 100 - el.clientWidth / 2
+  }, [here.id])
+  const visit = (id) => {
+    tabStorage.setItem('speakup.scene', id)
+    go('/dialog')
+  }
+  return (
+    <div className="city" ref={box}>
+      <div className="city__map">
+        <CityArt />
+        <nav aria-label="Куда пойдём разговаривать">
+          {PLACES.map((p) => (
+            <button key={p.id} type="button" className={p.id === here.id ? 'pin pin--here' : 'pin'} style={{ left: `${p.x}%`, top: `${p.y}%` }} onClick={() => visit(p.id)}>
+              {p.title}
+            </button>
+          ))}
+        </nav>
+      </div>
+    </div>
+  )
+}
 
 // Первый экран: что сделать сегодня и одна главная кнопка.
 function TodayPlan({ student, unit, sets, onSessionLost }) {
@@ -80,9 +120,11 @@ function TodayPlan({ student, unit, sets, onSessionLost }) {
 
   return (
     <section className="hero-card today">
-      <div className="hero-card__main">
-        <span className="hero-card__kicker">ТВОЙ ПЛАН НА СЕГОДНЯ</span>
+      <div className="today__hello">
         <h1 className="greeting">Привет, <span translate="no">{student.name}</span>!</h1>
+        <p>Нажми на место в городе, чтобы поговорить, или иди по плану на сегодня.</p>
+      </div>
+      <div className="hero-card__main">
         <ol className="today__list">
           {items.map((item, i) => (
             <li key={item.id} className={item.done ? 'today__item today__item--done' : item === next ? 'today__item today__item--next' : 'today__item'}>
@@ -144,6 +186,7 @@ export default function Home({ student, onLevel, onLogout, onSessionLost }) {
       </header>
 
       <main>
+        <City lesson={unit?.scenarios || []} />
         <TodayPlan student={student} unit={unit} sets={data?.sets || []} onSessionLost={onSessionLost} />
 
         <Study sets={data?.sets || []} onFinish={(result) => setData((prev) => ({ ...prev, sets: prev.sets.map((s) => (s.id === result.id ? result : s)) }))} />
@@ -155,7 +198,7 @@ export default function Home({ student, onLevel, onLogout, onSessionLost }) {
         <nav className="modes" aria-label="Режимы практики">
           {MODES.map((mode) => (
             <button key={mode.path} type="button" className="mode" onClick={() => go(mode.path)}>
-              <span className="mode__icon" aria-hidden="true">{mode.icon}</span>
+              <ModeArt path={mode.path} />
               <span className="mode__body">
                 <span className="mode__title">{mode.title}</span>
                 <span className="mode__text">{mode.text}</span>

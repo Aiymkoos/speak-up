@@ -212,8 +212,9 @@ class Lexicon:
         key = tuple(fold(text.replace("_", " ")).split())
         if not key:
             return
-        if item not in self.forms[key]:
-            self.forms[key].append(item)
+        known = self.forms[key]
+        if not known or item not in known:
+            known.append(item)
         self.words.update(key)
         self.longest = max(self.longest, len(key))
 
@@ -252,6 +253,13 @@ def _ru_adjective(base: str) -> list[str]:
             stem + e + "го", stem + e + "му", stem + e + "й", stem + y + "х", stem + y + "м", stem + y + "ми"]
 
 
+def _variant(item: Item, **changes) -> Item:
+    """То же, что dataclasses.replace, но в несколько раз быстрее: при загрузке словаря таких копий десятки тысяч."""
+    copy = object.__new__(Item)
+    copy.__dict__.update(item.__dict__, **changes)
+    return copy
+
+
 def _add_nouns(ru: Lexicon, kk: Lexicon) -> None:
     for en, kind, sg, pl, stems in _lines(lx.NOUNS):
         count = kind in ("a", "kin")
@@ -279,14 +287,14 @@ def _add_nouns(ru: Lexicon, kk: Lexicon) -> None:
                 kk.add(base, item)
                 for case in ("acc", "dat", "ins", "abl"):
                     for form in kk_case(base, case, base.endswith(("сы", "тілі"))):
-                        kk.add(form, replace(item, case=frozenset({case})))
+                        kk.add(form, _variant(item, case=frozenset({case})))
                 for owner in (0, 1, 2, 3, 4):
                     for form in kk_possessed(base, owner):
-                        kk.add(form, replace(item, owner=owner, case=frozenset({"nom"})))
+                        kk.add(form, _variant(item, owner=owner, case=frozenset({"nom"})))
                         for case in ("acc", "dat", "ins", "gen", "abl"):
                             own_dative = case == "dat" and owner in (0, 1)
                             for oblique in _join(form, ("е", "а")) if own_dative else kk_case(form, case, owner == 2):
-                                kk.add(oblique, replace(item, owner=owner, case=frozenset({case})))
+                                kk.add(oblique, _variant(item, owner=owner, case=frozenset({case})))
 
 
 _PEOPLE = {"student", "doctor", "engineer", "driver", "programmer", "singer", "cook", "nurse", "football player",
@@ -514,7 +522,7 @@ def _add_verbs(ru: Lexicon, kk: Lexicon) -> None:
                     kk.add(text, Item("inf", en, flags=flags))
                 else:
                     who = (2, 5) if person in (2, 5) else (person,)
-                    kk.add(text, Item("verb", en, person=who, tense=tense, neg=neg, modal=modal, flags=flags))
+                    kk.add(text, Item("verb", en, person=who, tense=tense, neg=neg, modal=modal, flags=flags | {"kk_go"} if en == "go" else flags))
 
 
 def _add_small_words(ru: Lexicon, kk: Lexicon) -> None:
@@ -1721,11 +1729,34 @@ def _impersonal(s, parts, question, wh, neg, pre, time_tense) -> _Sentence:
     return _predicate(s, parts, question, None, neg, pre, "", subject, person, who)
 
 
+SUBJ_OF = {"me": ("I", 0), "you": ("you", 1), "him": ("he", 2), "her": ("she", 2), "us": ("we", 3), "them": ("they", 5)}
+
+
+def _nobody_named(parts, verb) -> bool:
+    if not verb or verb.item.en not in ("give", "buy", "send", "bring") or verb.item.tense != "past" or 5 not in verb.item.person:
+        return False
+    if any(p.kind == "pron" or p.kind == "np" and "nom" in p.case and p.item and "person" in p.item.flags for p in parts):
+        return False
+    whom = [p for p in parts if p.kind == "object" and "dat" in p.case or p.kind == "np" and p.case and p.case <= {"dat"} and p.item and "person" in p.item.flags]
+    return len(whom) == 1
+
+
 def _action(s, parts, question, wh, neg, pre, time_tense) -> _Sentence:
     verb = next((p for p in parts if p.kind == "verb"), None)
     head = verb or next(p for p in parts if p.kind in ("modal", "will"))
     if wh and wh.en == "who" and not any(p.kind == "pron" for p in parts):
         raise _No
+    if _nobody_named(parts, verb):  # «мне подарили котёнка»: кто подарил, не сказано
+        whom = next(p for p in parts if p.case and p.case <= {"dat"} or p.kind == "object" and "dat" in p.case)
+        parts.remove(whom)
+        subject, person = SUBJ_OF.get(whom.en, (whom.en, whom.person))
+        got = Part("verb", "get", verb.src, replace(verb.item, en="get", person=(person,), flags=frozenset({"obj"})))
+        parts[:] = [got if p is verb else replace(p, en=p.en.replace("{own} ", ""), bare="") if p.kind == "np" and p.det == "own" and p.owner is None else p
+                    for p in parts]
+        s = _predicate(s, parts, question, wh, neg, pre, time_tense, subject.replace("{own}", "my"), person, whom)
+        s.traps.insert(0, ("me" if subject == "I" else "was gave", "literal_translation", 0 if subject == "I" else None,
+                           f"Кто подарил или купил, не сказано. По-английски говорим от того, кто получил: {subject.replace('{own}', 'my')} got…"))
+        return s
     # «брат смотрит фильм»: казахское «ол» и русские 3-е лица
     subject, person, sp = _subject(parts, head.item.person if head.item else None, bool(verb and "thing" in verb.item.flags))
     if verb and "thing" in verb.item.flags and (not sp or not sp.item or sp.item.det == "own"):
@@ -1782,6 +1813,8 @@ def _predicate(s, parts, question, wh, neg, pre, time_tense, subject, person, sp
         main = "have to " + main
         modal_en = None
         flags = flags | {"st"}
+    if wh and wh.en == "where" and "kk_go" in item.flags and tense == "pres" and time_tense != "pres":
+        tense = "prog"  # «сен қайда барасың?» — куда идёшь сейчас
     if tense == "pres" and time_tense == "fut" and not modal_en and "st" not in item.flags:
         tense = "fut"
     if tense in ("pres",) and time_tense == "prog" and not modal_en and "st" not in item.flags | flags and not inf:
@@ -1873,13 +1906,13 @@ def _predicate(s, parts, question, wh, neg, pre, time_tense, subject, person, sp
             bare = obj.bare
             if bare:  # «этот фильм» уже с определением
                 obj = replace(obj, en=("the " if final == "like" else "my ") + bare)
-    if obj and obj.kind == "np" and obj.det == "a" and obj.owner is None and obj.bare and (final == "find" and neg or final in ("lose", "forget", "break", "leave", "drop")) or (
+    if obj and obj.kind == "np" and obj.det == "a" and obj.owner is None and obj.bare and (final == "find" and neg or final in ("lose", "forget", "break", "leave", "drop") and obj.bare.split()[-1] not in ("match", "game")) or (
             obj and obj.kind == "np" and main in ("leave", "lose") and obj.owner is None and obj.num == "pl"):
         obj = replace(obj, en="my " + (obj.bare or obj.en) if person == 0 else "{own} " + (obj.bare or obj.en), bare=obj.bare or obj.en)  # потерял — свой
     if to_whom and obj and obj.det == "own" and obj.owner is None:
         obj = replace(obj, en=obj.en.replace("{own} ", ""), bare="")  # «дал нам домашку»
     if obj and obj.kind == "np" and obj.det == "a" and obj.owner is None and obj.bare and obj.num == "sg" and not (obj.item and obj.item.en != obj.bare) and final in (
-            "understand", "know", "win", "solve", "repeat", "finish"):
+            "understand", "know", "win", "lose", "solve", "repeat", "finish"):
         obj = replace(obj, en="the " + obj.bare)
     if obj and final in SENSE and (obj.kind == "object" and final != "listen to" or obj.kind == "np" and obj.item and obj.item.alt not in SENSE[final]):
         raise _No
@@ -1897,6 +1930,8 @@ def _predicate(s, parts, question, wh, neg, pre, time_tense, subject, person, sp
         raise _No
     if final == "learn" and obj and obj.item and obj.item.alt in ("dombra", "guitar", "piano"):
         main, obj = main + " to play", replace(obj, en="the " + obj.item.alt, bare="")
+    if main in ("lose at", "win at") and not obj:
+        main = main.split()[0]  # «мы проиграли» — we lost
     # --- куда или где ---
     for p in list(parts):
         if p.kind == "at" and "at" not in flags and any(q.kind == "to" and q.src == p.src for q in parts):
@@ -2139,6 +2174,9 @@ def language(text: str) -> str:
     return "kk" if sum(t in lex["kk"].words for t in tokens) > sum(t in lex["ru"].words for t in tokens) else "ru"
 
 
+_PREFIXES = ("про", "по", "при", "пре", "пере", "под", "вы", "до", "за", "на", "раз", "рас", "с", "от")
+
+
 def _typo(typed: str, words: set[str]) -> str | None:
     """Одна опечатка в середине длинного слова, если подходит ровно одно слово словаря."""
     if len(typed) < 6:  # «водит» и «видит» — разные слова, а не опечатка
@@ -2150,7 +2188,8 @@ def _typo(typed: str, words: set[str]) -> str | None:
         i = next((k for k, (a, b) in enumerate(zip(typed, word)) if a != b), min(len(typed), len(word)))
         if typed[i + 1:] == word[i:] or typed[i:] == word[i + 1:] or typed[i + 1:] == word[i + 1:] or (
                 typed[i:i + 2] == word[i:i + 2][::-1] and typed[i + 2:] == word[i + 2:]):
-            found.add(word)
+            if i > 2 or typed[0] in "аеёиоуыэюяәіөүұ" or not typed.startswith(_PREFIXES):
+                found.add(word)  # «проиграли» — не «поиграли»: другая приставка — другая мысль
     return found.pop() if len(found) == 1 else None
 
 

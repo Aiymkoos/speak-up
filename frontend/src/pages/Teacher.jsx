@@ -5,6 +5,7 @@ import { League } from '../components/Progress.jsx'
 import { PlanPicker } from '../components/Lesson.jsx'
 import Screen from '../components/Screen.jsx'
 import Access from '../components/Access.jsx'
+import { Icon } from '../components/icons.jsx'
 import LangSwitch from '../components/LangSwitch.jsx'
 import Overview, { Weeks } from '../components/Overview.jsx'
 import { api, teacherHeaders } from '../api.js'
@@ -79,8 +80,8 @@ function StudentCard({ teacher, studentId, onClose, onAssign }) {
                 </div>
                 {c.examples.map((e, i) => (
                   <div key={i} className="card-error__example">
-                    <span className="strike">{e.student_text}</span>
-                    <span className="arrow">→</span>
+                    <span className={c.category === 'context' ? undefined : 'strike'}>{e.student_text}</span>
+                    <span className="arrow">{c.category === 'context' ? '· например:' : '→'}</span>
                     <span className="right">{e.corrected}</span>
                     <span className="muted small"> · {t(`teacher.source${{ dialog: 'Dialog', rapid: 'Rapid', pair: 'Pair' }[e.source] || 'Phrase'}`)}, {relativeDay(e.created_at)}</span>
                   </div>
@@ -133,13 +134,13 @@ function ExerciseSheet({ sheet, className, onClose }) {
 }
 
 const TABS = [
-  { id: 'main', icon: '🎯', label: 'Главное' },
-  { id: 'class', icon: '👥', label: 'Ученики' },
-  { id: 'homework', icon: '📝', label: 'Задания' },
-  { id: 'lesson', icon: '📘', label: 'Тема урока' },
-  { id: 'report', icon: '📊', label: 'Отчёт' },
-  { id: 'league', icon: '🏆', label: 'Лига' },
-  { id: 'access', icon: '🔑', label: 'Коды и список', own: true },
+  { id: 'main', icon: 'target', label: 'Главное' },
+  { id: 'class', icon: 'users', label: 'Ученики' },
+  { id: 'homework', icon: 'pencil', label: 'Задания' },
+  { id: 'lesson', icon: 'book', label: 'Тема урока' },
+  { id: 'report', icon: 'chart', label: 'Отчёт' },
+  { id: 'league', icon: 'cup', label: 'Лига' },
+  { id: 'access', icon: 'key', label: 'Коды и список', own: true },
 ]
 export const TAB_KEY = 'speakup.teacherTab'
 
@@ -236,7 +237,7 @@ export default function Teacher({ teacher, onLogout, onClasses, onRenamed }) {
               <button key={item.id} type="button" role="tab" aria-selected={tab === item.id}
                 className={tab === item.id ? 'teacher-tabs__item teacher-tabs__item--active' : 'teacher-tabs__item'}
                 onClick={() => openTab(item.id)}>
-                <span aria-hidden="true">{item.icon}</span> {item.label}
+                <Icon name={item.icon} /> {item.label}
               </button>
             ))}
           </nav>
@@ -245,6 +246,7 @@ export default function Teacher({ teacher, onLogout, onClasses, onRenamed }) {
           {tab === 'access' && <Access teacher={teacher} onChange={load} onRenamed={onRenamed} onClassGone={onClasses} />}
           {tab === 'class' && (
             <>
+              <p className="muted small no-print tiles-note">Числа за всё время. За неделю или месяц смотрите во вкладке «Отчёт».</p>
               <div className="tiles no-print">
                 {['students', 'phrases', 'dialogs', 'errors'].map((key, i) => (
                   <div key={key} className={`tile tile--${i}`}>
@@ -256,7 +258,7 @@ export default function Teacher({ teacher, onLogout, onClasses, onRenamed }) {
 
               <section className="card no-print">
                 <h2 className="section-title">{t('teacher.classList')} <span className="muted small">· за всё время</span></h2>
-                <p className="muted small">Нажмите на ученика, чтобы открыть его карточку с ошибками.</p>
+                <p className="muted small">Нажмите на ученика, чтобы открыть его карточку с ошибками. Диалоги — завершённые: с персонажем и в паре с одноклассником.</p>
                 <div className="table-wrap">
                   <table className="table table--class">
                     <thead>

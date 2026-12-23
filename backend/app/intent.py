@@ -8,45 +8,64 @@ import re
 
 CITIES = (r"kazakhstan|almaty|astana|shymkent|karaganda|aktobe|aktau|atyrau|taraz|pavlodar|semey|oral|uralsk|kostanay|"
           r"kyzylorda|turkistan|taldykorgan|kokshetau|petropavl\w*|oskemen|zhezkazgan|ekibastuz")
-PRICE = r"how much|what.+(?:price|cost|total)|how expensive|(?:bill|check|price) please"
+PRICE = r"how much|how many (?:is )?it|what.+(?:price|cost|total)|how expensive|(?:bill|check|price) please|(?:have|get|see) the (?:bill|check)|what's the (?:price|total|bill)|(?:do i|i) (?:need to |have to |must )?pay"
+# Заказ в кафе: «Two hot dogs and some fries, please». Каждое слово либо из просьбы, либо еда или напиток.
+FOOD = (r"pizzas?|sandwich(?:es)?|burgers?|cheeseburgers?|hamburgers?|soups?|fries|chips|salads?|pasta|cakes?|rice|fish|steaks?|sushi|hot ?dogs?|hotdogs?|"
+        r"chicken|meat|beef|cheese|eggs?|omelettes?|pancakes?|noodles|spaghetti|bread|toast|cookies?|croissants?|donuts?|doughnuts?|ice cream|nuggets|"
+        r"kebabs?|doner|shawarma|plov|pilaf|beshbarmak|manty|lagman|samsa|baursaks?|potato(?:es)?|vegetables|fruits?|apples?|bananas?|pie|dessert|lunch|"
+        r"breakfast|dinner|something to eat|food|sausages?|tacos?|wraps?|muffins?|chocolate|porridge")
+DRINK = (r"juices?|waters?|coffees?|teas?|colas?|coke|pepsi|fanta|sprite|milk|lemonade|smoothies?|soda|lattes?|espresso|milkshakes?|cappuccino|cocoa|chocolate|kompot|ayran|kumis|"
+         r"something to drink|a drink")
+ORDER_WORDS = (r"i|i'd|i'll|we|we'd|we'll|me|can|could|may|would|will|want|wants|like|love|have|has|get|take|order|eat|drink|buy|try|give|bring|need|to|"
+               r"a|an|the|one|two|three|four|five|some|any|with|without|and|or|of|for|please|yes|yeah|no|sure|ok|okay|just|only|also|maybe|think|hi|hello|"
+               r"good|morning|afternoon|thanks|thank|you|it|my|us|cup|cups|glass|glasses|bottle|bottles|can|slice|slices|piece|pieces|portion|bowl|plate|"
+               r"big|small|large|medium|little|hot|cold|iced|black|green|white|fresh|sparkling|still|orange|apple|cherry|lemon|tomato|vegetable|"
+               r"sugar|ice|sauce|ketchup|friend|today|now|so|very|hungry|thirsty|am|i'm|well|then|\d")
+# «I want to sleep», «I want a bike» — это не заказ, хотя начинается так же.
+NOT_FOOD = (r"to (?!eat|have|order|try|get|buy|take|drink)\w+|(?:\w+ ){0,2}(?:bike|car|dog|cat|book|pen|pencil|phone|table|map|gift|present|"
+            r"t[- ]?shirt|shirt|hoodie|cap|jacket|dress|ticket|seat|bag|friend|brother|sister|teacher|doctor|computer|game|ball|school|home|house|bus|taxi|help|sleep|money)\b")
+WANT = (r"(?:(?:can|could|may) (?:i|we) (?:please )?(?:have|get|order|take|try)|(?:give|bring) (?:me|us)|(?:i|we)(?:'d like| would like| wants?| will have|'ll have|'ll take|"
+        r" will take|'ll get|'ll try| need))(?: to (?:eat|have|order|try|get|buy|take|drink)| eat| drink)?")
 TASKS = {
     "intro": [
-        (r"(?:(?:my|i) name(?:'s| is)?|call me|i am|i'm) \S+",),
+        (r"(?:(?:my|i|me) name(?:'s| is)?|call me|i am|i'm) \S+",),
         (r"(?:\d{1,2}|ten|eleven|twelve|\w+teen|twenty)(?: (?:years?|old|and|but|now|from|i|i'm|soon)\b.*)?$",),
         (rf"from \w+|live in \w+|{CITIES}",),
         (r"(?:do|are|have|can|would|is|does|what|where|how|why|when|who) .+",),
         (r"bye|goodbye|see you|see ya|tomorrow|later|yes|sure|ok|okay|of course|friends?",),
     ],
     "cafe": [
-        (r"(?:(?:can|could|may) i (?:have|get|order)|(?:give|bring) me|i(?:'d like| would like| want| will have|'ll have|'ll take)) .+|(?:^|^yes )(?:a |an |some |two |one )?(?:chicken |cheese )?(?:pizza|sandwich|burger|cheeseburger|soup|fries|salad|pasta|cake|rice|fish|steak|sushi|hot dog)(?: please)?$",),
-        (r"^(?:(?:yes|sure|just|and|please|ok|i'd like|i would like|i want|i'll have|i'll take|i will have|(?:give|bring) me|(?:can|could|may) i (?:have|get|order)|a|an|one|two|some|cup of|glass of|bottle of|black|green|hot|cold|sparkling|orange|apple|iced|small|large) )*(?:juice|water|coffee|tea|cola|coke|milk|lemonade|smoothie|soda|latte|espresso|milkshake|cappuccino|chocolate)(?: with (?:milk|sugar|ice))?(?: please| thanks| thank you)?$|^no(?: thanks| thank you)?$",),
+        None,  # заказ проверяет ordered()
+        None,
         (r"^here(?: please)?$|for here|to go|take ?away|eat (?:it )?(?:here|in)|stay here|with me",),
         (PRICE,),
-        (r"(?:^|by |with |in |my |pay |use )(?:cash|card|credit card|debit card|visa|apple pay|kaspi)",r"thanks|thank you"),
+        (r"cash|card|visa|apple pay|kaspi|qr|by phone|with my phone",),
     ],
     "school": [
-        (r"sorry|apologize|apologies",r"bus|traffic|overslept|because|missed|woke|train|alarm|sick|rain"),
-        (r"yes|no|did|didn't|forgot|done|finished|here it is",),
-        (r"what|which|do we|is there|can you",r"homework|tomorrow|exercise|page|task|assignment"),
-        (r"clear|understand|repeat|again|got it|yes|say that",),
+        # «What happened?» — причина уже ответ, даже если ученик забыл извиниться.
+        (r"bus|traffic|overslept|because (?!it is|it's)|missed|woke|train(?! station)|alarm|sick|ill|rain|snow|weather|taxi|car|accident|doctor|dentist|hospital|lost my|forgot my|"
+         r"(?:slept|sleeped|got up|get up|wake up) (?:too |very )?(?:long|late)|didn't ring|had to help|headache|stomach ?ache|elevator|lift",),
+        (r"yes|yeah|no|not|did|didn't|forgot|forget|done|finished|here it is|here you are",),
+        (r"what|what's|which|do we|is there|can you|could you|tell",r"homework|tomorrow|exercise|page|task|assignment|at home|next (?:lesson|time|class)|we (?:\w+ ){0,3}do"),
+        (r"clear|understand|understood|repeat|again|got it|yes|yeah|no|ok|okay|say that|(?:which|what) (?:page|exercise)|sure",),
     ],
     "shop": [
-        (r"gift|present|for my friend|for a friend",),
-        (r"size (?:\d{1,3}|xs|s|m|l|xl|xxl)|small|medium|large|xs|s|m|l|xl|xxl|^\d{1,3}(?: please)?$",),
-        (r"like|love|nice|beautiful|great|cool|perfect|yes|no",PRICE),
-        (r"yes|no|bag", r"card|cash|money|pay"),
+        (r"gift|gifts|present|presents|for (?:my|a) (?:\w+ )?(?:friend|mum|mom|mother|dad|father|brother|sister)|birthday",),
+        (r"(?:(?:he|she)(?:'s| is)|he|she) (?:\w+ )?(?:tall|big|short|small|thin|slim)|like me|same size|not sure|size (?:\d{1,3}|xs|s|m|l|xl|xxl)|small|medium|large|xs|s|m|l|xl|xxl|^\d{1,3}(?: please)?$",),
+        (r"like|likes|love|loves|nice|beautiful|great|cool|perfect|good|pretty|yes|no",PRICE),
+        (r"card|cash|money|pay|kaspi|here you are",),
     ],
     "directions": [
-        (r"station",r"where|how|way|find|which|directions"),
-        (r"left|right|turn|repeat|again|which way",),
-        (r"how long|how far|how many minutes|is it far|how much time",),
+        (r"station",r"where|where's|how|way|find|which|directions|looking for|need|show"),
+        (r"left|right|turn|repeat|again|which way|where|(?:didn't|don't|can't|did not|do not) (?:hear|understand|catch)|pardon|slowly|got it",),
+        (r"how long|how far|how (?:many|much) (?:minutes|time)|far|on foot|walk|near|close|minutes|what time",),
         (r"thank you|thanks|thank you so much",),
     ],
     "airport": [
-        (r"(?:flying|going|fly|headed|bound)? ?to \w+|london|istanbul|dubai|astana|almaty",),
+        (r"(?:flying|going|fly|headed|bound)? ?(?:to|in) (?!the (?:airport|station)|do |go |get |buy |go$)\w+|london|istanbul|dubai|astana|almaty",),
         (r"here|passport|there you go",),
-        (r"no|none|one|two|three|four|\d+|only hand|just hand|a bag|a suitcase",),
-        (r"window|aisle",),
+        (r"no|none|one|two|three|four|\d+|hand luggage|a (?:big |small )?(?:bag|suitcase|backpack)|only|just",),
+        (r"window|aisle|don't mind|do not mind|doesn't matter|any(?: seat)?|either|middle",),
     ],
 }
 
@@ -69,6 +88,18 @@ AUX = r"(?:do|does|did|is|are|am|was|were|can|could|will|would|have|has|may|shou
 SUBJECT = r"(?:you|your|he|she|it|its|his|her|we|they|there|this|that|the|a|an|i|my|kate|emma|max|lily|dog|training|ticket|cinema|chess)"
 
 
+def ordered(value: str, goods: str) -> bool:
+    """Похоже на заказ: просьба с едой или перечисление блюд, а не «I like pizza» и не «I want a bike»."""
+    has = re.search(rf"\b(?:{goods})\b", value)
+    if has and re.fullmatch(rf"(?:(?:{goods}|{FOOD}|{DRINK}|{ORDER_WORDS})(?: |$))+", value):
+        return not re.match(r"(?:i|we) (?:really )?(?:like|love|have|eat|drink|am)\b", value)
+    asked = re.search(rf"\b{WANT}\s+(.+)", value)
+    if not asked:
+        return False
+    # Незнакомое блюдо принимаем: названий еды больше, чем слов в списке.
+    return bool(has) or goods == FOOD and not re.match(NOT_FOOD, asked[1]) and not re.search(rf"\b(?:{DRINK})\b", value)
+
+
 def clean(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9'а-яёәғқңөұүһі]+", " ", text.lower().replace("’", "'")).split())
 
@@ -79,7 +110,7 @@ def question(text: str) -> str | None:
         value = clean(clause)
         while (cut := re.sub(rf"^{FILLERS}\b\s*", "", value)) != value:
             value = cut
-        if re.match(rf"{WH} (?!i\b)\S+", value) or re.match(rf"{AUX} {SUBJECT}\b", value):
+        if re.match(rf"{WH} (?!i\b)\S+", value) or re.match(rf"{AUX} {SUBJECT}\b", value) or re.match(r"(?:is|are|was|were|does) (?!not\b)\w+ \w+", value):
             return value
         if clause.rstrip().endswith("?") and re.search(r"\b(?:you|your|it|he|she|dog)\b", value):
             return value
@@ -97,6 +128,9 @@ PET_NAME = (r"(?:(?:my|its|his|her|the) (?:\w+ |\w+'s )?name(?: is|'s)?|my \w+ i
 # Какими глаголами называют любимое: на вопрос о еде «I play football» не ответ.
 VERBS = [("game", "play|like|love"), ("sport", "play|do|like|love"), ("food", "eat|cook|like|love"), ("music", "listen to|like|love"),
          ("film", "watch|read|like|love"), ("", "like|love")]
+
+
+NUMBERS = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\w+teen|twenty"
 
 
 def names_something(value: str, line: str = "") -> bool:
@@ -159,25 +193,57 @@ def fits(scenario, index, text, name, natural=False):
     value = clean(text)
     if not value:
         return False
-    if (scenario, index) in {("intro", 2), ("airport", 3), ("shop", 1), ("cafe", 0), ("cafe", 2), ("cafe", 4)}:
+    if (scenario, index) in {("intro", 2), ("airport", 3), ("shop", 1), ("cafe", 0), ("cafe", 2), ("cafe", 4)} and not re.search(
+            r"\b(?:don't|do not) (?:mind|know)\b|\bnot sure\b", value):
         if re.search(r"\b(?:not|never|don't|dont|isn't|won't|can't|hate|dislike)\b", value):
             return False
     if natural and re.search(NATURAL.get((scenario, index), r"(?!)"), value):
         return True
     if scenario == "intro":
         if index == 0:
+            value = re.sub(r"^(?:(?:hi|hello|hey|emma|there|good morning|good afternoon|nice to meet you|too) )+", "", value)
             # Имя можно назвать одним словом: «Aruzhan».
             if value == clean(name) or (len(value.split()) <= 2 and names_something(value) and not re.search(r"\d", value)):
                 return True
             if re.search(r"\b(?:i am|i'm) (?:\d|from|fine|good|ok|not|a|ten|eleven|twelve|\w+teen)(?:\b|\d)", value):
                 return False
-        if index == 2 and len(value.split()) == 1 and names_something(value) and not re.search(r"\d", value):
+        if index == 2 and len(value.split()) == 1 and names_something(value) and not re.search(rf"\d|^(?:{NUMBERS})$", value):
             return True  # просто название города
         if index == 3:
             return question(text) is not None
-    if scenario == "cafe" and index == 0 and re.search(r"\b(?:coffee|tea|water|juice|cola|drink|to go home)\b", value):
-        return False
+    if scenario == "airport" and index == 0 and len(value.split()) == 1 and names_something(value) and not re.search(rf"\d|^(?:{NUMBERS})$", value):
+        return True  # «Paris»
+    if scenario == "cafe" and index < 2:
+        if index == 1 and re.match(r"no\b(?! (?:it|this|that)\b)", value) and not question(text):
+            return True  # «No, I'm fine»
+        return ordered(value, (FOOD, DRINK)[index])
     return all(re.search(rf"(?<![\w'])(?:{pattern})(?![\w'])", value) for pattern in TASKS[scenario][index])
+
+
+# Ученик не выполнил задачу, но ответил к месту: спросил про меню или попросил другой цвет.
+# Персонаж отвечает и ждёт дальше. Ошибкой такой ответ не считается.
+SIDE = {
+    ("cafe", 0): [(r"recommend|suggest|the best|menu|what (?:do|can|have) (?:you|i)|what's (?:good|tasty|new)", "The burgers and the soup are very good today. What would you like?"),
+                  (r"(?:do you have|have you got|is there|are there)", "Yes, we do! What would you like to order?"),
+                  (r"not (?:very |really )?hungry|nothing", "No problem! Maybe a small cake? What would you like?")],
+    ("cafe", 1): [(r"what (?:do|drinks|can|have)|recommend|do you have|menu", "We have tea, juice and lemonade. What would you like to drink?")],
+    ("cafe", 3): [(r"(?:can|could) i have|i(?:'d| would) like|please", "Sure, I'll bring it. Do you want to ask about the price?")],
+    ("school", 2): [(r"^(?:no|not)\b", "OK! Do you know the homework for tomorrow? You can ask me.")],
+    ("shop", 0): [(r"how much|do you have|looking for|i need|want to buy|i want", "Sure! Is it for you or is it a gift for a friend?")],
+    ("shop", 1): [(r"do you have|how much|another|colou?r|(?:don't|do not) (?:know|like)", "We have many T-shirts here. What size do you need?")],
+    ("shop", 2): [(r"\b(?:in|have) .*(?:black|white|blue|red|green|yellow|pink|grey|gray|another|other)|another|(?:don't|do not) like", "Yes, of course, here is another colour. Do you like it?"),
+                  (r"^(?:yes|no)\b|\b(?:like|love|nice|beautiful|great|cool)\b", "I see! Would you like to know the price?")],
+    ("shop", 3): [(r"^(?:yes|no)\b|\bbag\b", "OK! How would you like to pay: cash or card?")],
+    ("directions", 0): [(r"\b(?:lost|help|yes|where|how)\b", "Don't worry! Where do you want to go?")],
+    ("directions", 1): [(r"^(?:yes|ok|okay|thanks?|sure)\b", "Good! Can you repeat the way, please?")],
+    ("directions", 2): [(r"^(?:ok|okay|thanks?|thank you|great|good)\b", "You're welcome! Do you want to know how long it takes?")],
+}
+
+
+def side_reply(scenario: str, index: int, text: str) -> str | None:
+    """Ответ персонажа на реплику к месту, которая ещё не выполняет задачу шага."""
+    value = clean(text)
+    return next((answer for pattern, answer in SIDE.get((scenario, index), []) if re.search(rf"(?<![\w'])(?:{pattern})(?![\w'])", value)), None)
 
 
 def fits_patterns(groups: list[str], text: str, line: str = "") -> bool:

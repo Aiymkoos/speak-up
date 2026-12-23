@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Screen from '../components/Screen.jsx'
+import { ModeArt } from '../components/Art.jsx'
 import ChunkBuilder from '../components/ChunkBuilder.jsx'
 import WordOrderMap from '../components/WordOrderMap.jsx'
 import SpeakPanel from '../components/SpeakPanel.jsx'
@@ -166,6 +167,7 @@ export default function Construct({ student, onSessionLost }) {
             start()
           }}
         >
+          <div className="art-band art-band--sand"><ModeArt path="/construct" /></div>
           <label className="field">
             <span className="field__label field__label--big">{t('construct.prompt')}</span>
             <span className="field__help">
@@ -281,7 +283,7 @@ export default function Construct({ student, onSessionLost }) {
             </span>
             <span>{t('construct.solved')}</span>
           </div>
-          <div className="achievement"><SpeakPal mood="celebrate" /><div><strong>Отличная работа!</strong><p>{earned ? `+${earned} очков в твою коллекцию` : 'Очки за эту фразу сегодня уже есть. Новая фраза принесёт ещё 10.'}</p></div><span aria-hidden="true">✦</span></div>
+          <div className="achievement"><SpeakPal /><div><strong>Отличная работа!</strong><p>{earned ? `+${earned} очков в твою коллекцию` : 'Очки за эту фразу сегодня уже есть. Новая фраза принесёт ещё 10.'}</p></div></div>
 
           <WordOrderMap phrase={phrase} englishOrder={solved.ids} />
 

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { errorText } from '../strings.js'
 import LangSwitch from '../components/LangSwitch.jsx'
+import { CityArt } from '../components/Art.jsx'
+import { Icon } from '../components/icons.jsx'
 
 const DEMO = '9A-2026'
 
@@ -198,9 +200,9 @@ function TeacherDemo({ onTeacher }) {
 }
 
 const BENEFITS = [
-  ['🎯', 'Сразу видно, кому из учеников нужна помощь и с какой темой'],
-  ['📝', 'Домашнее задание по частым ошибкам класса собирается само'],
-  ['📊', 'Отчёт за неделю или четверть скачивается в Excel и PDF'],
+  ['target', 'Сразу видно, кому из учеников нужна помощь и с какой темой'],
+  ['pencil', 'Домашнее задание по частым ошибкам класса собирается само'],
+  ['chart', 'Отчёт за неделю или четверть скачивается в Excel и PDF'],
 ]
 
 export default function Login({ initialTab = 'student', invite, onStudent, onTeacher }) {
@@ -208,6 +210,7 @@ export default function Login({ initialTab = 'student', invite, onStudent, onTea
   const teacher = tab === 'teacher'
   return (
     <div className={teacher ? 'login-shell login-shell--teacher' : 'login-shell'}>
+      <CityArt className="login-city" time="day" fit="xMidYMax slice" />
       <section className="login-intro">
         <div className="login-intro__top">
           <div className="login-wordmark">
@@ -226,7 +229,7 @@ export default function Login({ initialTab = 'student', invite, onStudent, onTea
           </p>
           {teacher ? (
             <ul className="benefits">
-              {BENEFITS.map(([icon, text]) => <li key={text}><span aria-hidden="true">{icon}</span><span>{text}</span></li>)}
+              {BENEFITS.map(([icon, text]) => <li key={text}><Icon name={icon} /><span>{text}</span></li>)}
             </ul>
           ) : <Example />}
         </div>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Screen from '../components/Screen.jsx'
+import { Scene } from '../components/Art.jsx'
 import { MicIcon } from '../components/icons.jsx'
 import { api } from '../api.js'
 import { tabStorage } from '../session.js'
@@ -54,7 +55,7 @@ function Lobby({ onRoom, onSessionLost }) {
         {cards?.map((c) => (
           <div key={c.id} className={card === c.id ? 'scenario pair-card pair-card--on' : 'scenario pair-card'}>
             <button type="button" className="pair-card__pick" onClick={() => { setCard(c.id); setRole(0) }}>
-              <div className="scenario__head"><span className="scenario__emoji" aria-hidden="true">{c.emoji}</span><span className="scenario__badge">8 реплик · пара</span></div>
+              <div className="scenario__head"><Scene id={c.id} emoji={c.emoji} name={HOSTS[c.id]} /><span className="scenario__badge">8 реплик · пара</span></div>
               <span className="scenario__title">{c.title}</span>
               <span className="scenario__goal">{c.text}</span>
             </button>
@@ -75,6 +76,8 @@ function Lobby({ onRoom, onSessionLost }) {
     </>
   )
 }
+
+const HOSTS = { cafe: 'Tom', intro: 'Ben', shop: 'Lucy', directions: 'Jack', weekend: 'Aliya' }
 
 function Review({ room, onAgain }) {
   const r = room.review
@@ -176,7 +179,7 @@ export default function Pair({ onSessionLost }) {
     return (
       <Screen title="Диалог в паре">
         <section className="card pair-wait">
-          <span className="pair-wait__emoji" aria-hidden="true">{room.card.emoji}</span>
+          <div className="art-band"><Scene id={room.card.id} emoji={room.card.emoji} name={HOSTS[room.card.id]} wide /></div>
           <h2>{room.card.title}</h2>
           <p>Скажи однокласснику этот код. Он вводит его в разделе «Диалог в паре».</p>
           <div className="pair-wait__code" aria-label={`Код пары ${room.code.split('').join(' ')}`}>{room.code}</div>
@@ -189,7 +192,7 @@ export default function Pair({ onSessionLost }) {
 
   const done = room.status === 'done'
   return (
-    <Screen title={`${room.card.emoji} ${room.card.title}`} actions={!done && <button type="button" className="link-button" onClick={finish}>Завершить</button>}>
+    <Screen title={room.card.title} wide actions={!done && <button type="button" className="link-button" onClick={finish}>Завершить</button>}>
       <div className="pair-head">
         <span>Ты — <b>{room.role_name}</b></span>
         <span>{room.partner} — <b>{room.partner_role_name}</b></span>
@@ -205,7 +208,7 @@ export default function Pair({ onSessionLost }) {
           <div className="chat pair-chat" ref={listRef}>
             {room.messages.map((m) => (
               <div key={m.id} className={m.moderator ? 'pair-mod' : `bubble bubble--${m.mine ? 'student' : 'ai'}${m.ok ? '' : ' bubble--rejected'}`}>
-                {m.moderator ? <><b>🤖 Модератор</b> {m.text}</> : <>
+                {m.moderator ? <><b>Модератор</b> {m.text}</> : <>
                   {!m.mine && <small className="pair-author">{m.author}</small>}
                   <span lang="en">{m.text}</span>
                   {m.noted && <span className="bubble__note">{t('dialog.noted')}</span>}
@@ -248,6 +251,7 @@ export default function Pair({ onSessionLost }) {
         </div>
 
         <aside className="card pair-tasks">
+          <div className="pair-tasks__art"><Scene id={room.card.id} emoji={room.card.emoji} name={HOSTS[room.card.id]} /></div>
           <h3>Мои задачи</h3>
           <ol>
             {room.my_tasks.map((task, i) => <li key={i} className={task.done ? 'pair-tasks__done' : ''}>{task.done ? '✓ ' : ''}{task.goal}</li>)}

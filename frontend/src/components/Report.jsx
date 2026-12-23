@@ -118,8 +118,8 @@ export default function Report({ teacher }) {
             <span>Фраз верно: <b>{t.phrases_ok}</b> </span>
             <span>С первого раза: <b>{dash(t.accuracy, '%')}</b></span>
             <span>Диалогов: <b>{t.dialogs}</b></span>
+            <span>Из них в парах: <b>{t.pairs}</b></span>
             <span>Быстрых ответов: <b>{t.rapid}</b></span>
-            <span>Диалогов в парах: <b>{t.pairs}</b></span>
             <span>Ошибок: <b>{t.errors}</b></span>
           </div>
           <div className="table-wrap">
@@ -136,7 +136,7 @@ export default function Report({ teacher }) {
                     <td>{s.name}</td>
                     <td className="num">{s.phrases_ok}/{s.phrases}</td>
                     <td className="num">{dash(s.accuracy, '%')}</td>
-                    <td className="num">{s.dialogs + s.pairs}</td>
+                    <td className="num">{s.dialogs}</td>
                     <td className="num">{s.rapid_ok}/{s.rapid}</td>
                     <td className="num">{s.errors}</td>
                     <td>{s.top_error || '—'}</td>

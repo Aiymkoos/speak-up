@@ -1,4 +1,4 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 from typing import Annotated
 from urllib.parse import quote
 
@@ -10,7 +10,7 @@ from .. import activity, insights, report
 from ..db import get_db
 from ..textutil import utcnow
 from ..exercises import generate as generate_exercises
-from ..models import Classroom, Dialog, ErrorRecord, PhraseAttempt, Student
+from ..models import Classroom, ErrorRecord, PhraseAttempt, Student
 from ..schemas import (
     CategoryStat,
     ClassStatsOut,
@@ -50,7 +50,7 @@ def class_stats(code: str, x_teacher_pin: PinHeader, db: Session = Depends(get_d
     ids = [s.id for s in students]
 
     phrases = _count_by_student(db, PhraseAttempt.student_id, ids)
-    dialogs = _count_by_student(db, Dialog.student_id, ids)
+    dialogs = Counter(sid for sid, _, _ in activity.talk_events(db, ids))
 
     per_student_cat: dict[int, dict[str, int]] = defaultdict(dict)
     rows = db.execute(
@@ -160,7 +160,7 @@ def student_detail(
         id=student.id,
         name=student.name,
         phrases=db.scalar(select(func.count()).where(PhraseAttempt.student_id == student.id)) or 0,
-        dialogs=db.scalar(select(func.count()).where(Dialog.student_id == student.id)) or 0,
+        dialogs=len(activity.talk_events(db, [student.id])),
         errors=len(records),
         last_active=student.last_active_at,
         categories=categories,

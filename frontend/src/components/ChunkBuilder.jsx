@@ -84,7 +84,7 @@ export default function ChunkBuilder({ items, end, onCheck, busy = false, highli
           </p>
           {ttsSupported && (
             <button type="button" className="link-button builder__audio" aria-pressed={audioEnabled} onClick={() => setAudioEnabled((enabled) => !enabled)}>
-              {audioEnabled ? '🔊 Озвучивание блоков включено' : '🔇 Озвучивание блоков выключено'}
+              {audioEnabled ? 'Озвучивание блоков включено' : 'Озвучивание блоков выключено'}
             </button>
           )}
           <div className="builder__actions">

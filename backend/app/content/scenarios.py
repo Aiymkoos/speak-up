@@ -333,7 +333,7 @@ SCENARIOS: list[dict] = [
                 "chunks": ["sorry", "turn left", "at the bank"],
                 "trap": ("in the bank", "prepositions", "at the bank", "У банка — at the bank. In the bank — внутри банка."),
                 "full": "Sorry, turn left at the bank?",
-                "reactions": ["Yes, exactly."],
+                "reactions": ["Yes, left at the bank."],
                 "reprompt": "Sorry? Is it clear?",
             },
             {

@@ -39,10 +39,10 @@ export default function DialogReview({ review, onAgain, onOther }) {
                 <span className="review-card__text">{e.student_text}</span>
               </div>
               <div className="review-card__row review-card__row--right">
-                <span className="review-card__label">{t('dialog.corrected')}</span>
+                <span className="review-card__label">{e.category === 'context' ? 'Например' : t('dialog.corrected')}</span>
                 <span className="review-card__text">{e.corrected}</span>
               </div>
-              {e.natural && (
+              {e.natural && e.natural !== e.corrected && (
                 <div className="review-card__row review-card__row--native">
                   <span className="review-card__label">{t('dialog.natural')}</span>
                   <span className="review-card__text">

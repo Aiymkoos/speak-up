@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Screen from '../components/Screen.jsx'
+import { ModeArt } from '../components/Art.jsx'
 import SpeakPanel from '../components/SpeakPanel.jsx'
 import { useLessonUnit } from '../components/Lesson.jsx'
 
@@ -44,6 +45,7 @@ export default function Sounds() {
 
   return (
     <Screen title="Произношение">
+      <div className="art-band art-band--pink art-band--low"><ModeArt path="/sounds" /></div>
       <p className="sounds__intro">Выбери звук, потом фразу. Послушай образец и скажи её сам: приложение покажет, какие слова прозвучали, и разберёт звуки и ударение.</p>
 
       <div className="sounds__groups" role="tablist" aria-label="Что тренируем">
@@ -57,7 +59,7 @@ export default function Sounds() {
       </div>
 
       <section className="card sounds__list">
-        <p className="sounds__tip">💡 {group.tip}</p>
+        <p className="sounds__tip">{group.tip}</p>
         <div className="example-list">
           {group.phrases.map((phrase) => (
             <button key={phrase} type="button" lang="en" className={phrase === target ? 'example example--on' : 'example'} onClick={() => pick(phrase)}>
